@@ -1,0 +1,103 @@
+"""Message mutation routes (edit, delete, react, forward)."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from fastapi import APIRouter, Query
+
+from app.core.deps import CurrentUser, DbSession
+from app.schemas.common import OkResponse
+from app.schemas.message import (
+    MessageForward,
+    MessageRead,
+    MessageUpdate,
+    ReactionCreate,
+)
+from app.services.message_service import MessageService
+
+router = APIRouter(prefix="/messages", tags=["messages"])
+
+
+# Registered before /{message_id} on purpose: routes are matched in declaration
+# order, so a literal path placed after a parameterised one is only reachable by
+# accident of HTTP method. Static first is the rule.
+@router.post(
+    "/forward",
+    response_model=list[MessageRead],
+    summary="Forward messages into other conversations",
+)
+async def forward_messages(
+    payload: MessageForward, user: CurrentUser, db: DbSession
+) -> list[MessageRead]:
+    return await MessageService(db).forward(
+        message_ids=payload.message_ids,
+        conversation_ids=payload.conversation_ids,
+        user_id=user.id,
+    )
+
+
+@router.get("/{message_id}", response_model=MessageRead, summary="Fetch a single message")
+async def get_message(message_id: str, user: CurrentUser, db: DbSession) -> MessageRead:
+    service = MessageService(db)
+    message = await service.get_visible_or_404(message_id, user.id)
+    from app.services.message_serializer import serialize_message
+
+    return serialize_message(message, viewer_id=user.id)
+
+
+@router.patch("/{message_id}", response_model=MessageRead, summary="Edit your own message")
+async def edit_message(
+    message_id: str, payload: MessageUpdate, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).edit(
+        message_id=message_id, editor_id=user.id, payload=payload
+    )
+
+
+@router.delete(
+    "/{message_id}",
+    response_model=OkResponse,
+    summary="Delete a message for yourself, or retract it for everyone",
+)
+async def delete_message(
+    message_id: str,
+    user: CurrentUser,
+    db: DbSession,
+    scope: Literal["me", "everyone"] = Query(
+        default="me",
+        description="'everyone' is sender-only and time-limited",
+    ),
+) -> OkResponse:
+    service = MessageService(db)
+    if scope == "everyone":
+        await service.delete_for_everyone(message_id=message_id, user_id=user.id)
+    else:
+        await service.delete_for_me(message_id=message_id, user_id=user.id)
+    return OkResponse()
+
+
+@router.post(
+    "/{message_id}/reactions",
+    response_model=MessageRead,
+    summary="React to a message",
+)
+async def add_reaction(
+    message_id: str, payload: ReactionCreate, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).add_reaction(
+        message_id=message_id, user_id=user.id, emoji=payload.emoji
+    )
+
+
+@router.delete(
+    "/{message_id}/reactions/{emoji}",
+    response_model=MessageRead,
+    summary="Remove your reaction",
+)
+async def remove_reaction(
+    message_id: str, emoji: str, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).remove_reaction(
+        message_id=message_id, user_id=user.id, emoji=emoji
+    )

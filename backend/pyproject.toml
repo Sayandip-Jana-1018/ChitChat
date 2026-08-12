@@ -10,7 +10,14 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
-filterwarnings = ["error::DeprecationWarning:app.*"]
+filterwarnings = [
+    # Our own deprecation warnings are errors; we want to hear about those.
+    "error::DeprecationWarning:app.*",
+    # Starlette nudges towards httpx2 for its TestClient. Not actionable here:
+    # httpx 0.28 is what the async client fixture and the link-preview fetcher use.
+    "ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
 
 [tool.ruff]
 line-length = 100

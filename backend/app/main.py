@@ -16,6 +16,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import api_router
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
+from app.realtime.connection_manager import manager
+from app.realtime.ws_router import router as ws_router
 
 logger = logging.getLogger("vellum")
 
@@ -36,6 +38,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     logger.info("Vellum starting in %s mode", settings.ENVIRONMENT)
     yield
+    await manager.close_all()
     logger.info("Vellum shutting down")
 
 
@@ -63,6 +66,9 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(api_router)
+    # Mounted outside the versioned prefix: the socket carries a versioned event
+    # envelope of its own, so it does not need a URL version too.
+    app.include_router(ws_router)
 
     # Uploaded media is served straight off disk. In a real deployment this would
     # sit behind a CDN or object store; local disk keeps the project dependency-free.
