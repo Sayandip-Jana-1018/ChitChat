@@ -1,0 +1,39 @@
+# Vellum backend — Python 3.11
+#
+# Versions are pinned exactly for reproducibility. Every pin was chosen to be a
+# release at least 7 days old at the time of writing (avoids shipping a
+# brand-new, unvetted version), and all of them have prebuilt cp311 wheels on
+# Windows/Linux/macOS so `pip install -r requirements.txt` never needs a
+# compiler.
+
+# --- Web framework / server ---
+fastapi==0.141.1
+uvicorn[standard]==0.52.1          # [standard] pulls in websockets + httptools
+python-multipart==0.0.32           # multipart/form-data parsing for uploads
+
+# --- Data layer ---
+sqlalchemy==2.0.51
+aiosqlite==0.22.1                  # async SQLite driver
+alembic==1.19.0
+greenlet==3.5.4                    # required by SQLAlchemy's asyncio bridge
+
+# --- Validation / settings ---
+pydantic==2.13.4
+pydantic-settings==2.14.0
+email-validator==2.3.0             # pydantic EmailStr support
+
+# --- Auth ---
+pyjwt==2.13.0                      # access/refresh token signing
+
+# --- Identifiers ---
+python-ulid==4.0.1                 # sortable primary keys
+
+# --- Media / link previews ---
+pillow==12.3.0                     # image probing, thumbnails, seeded avatars
+aiofiles==25.1.0                   # non-blocking disk writes for uploads
+httpx==0.28.1                      # Open Graph fetching (with timeouts)
+beautifulsoup4==4.15.0             # Open Graph tag parsing
+
+# --- Tests ---
+pytest==9.1.1
+pytest-asyncio==1.4.0
