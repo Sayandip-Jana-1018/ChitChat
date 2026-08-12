@@ -1,0 +1,15 @@
+# Normalize line endings so the repo is identical on Windows/Linux/macOS.
+* text=auto eol=lf
+
+# Binary assets must never be normalized.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.db binary
+*.webm binary
+*.mp3 binary
+*.wav binary
