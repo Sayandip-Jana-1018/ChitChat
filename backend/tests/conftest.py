@@ -12,12 +12,14 @@ from collections.abc import AsyncGenerator
 
 os.environ.setdefault("ENVIRONMENT", "test")
 
+import httpx  # noqa: E402
 import pytest  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
-from app.db.session import register_sqlite_pragmas  # noqa: E402
+from app.db.session import get_db, register_sqlite_pragmas  # noqa: E402
 from app.models import Base  # noqa: E402
+from app.realtime.presence import presence  # noqa: E402
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 
@@ -43,7 +45,52 @@ async def engine() -> AsyncGenerator[AsyncEngine, None]:
 
 
 @pytest.fixture
-async def db(engine: AsyncEngine) -> AsyncGenerator[AsyncSession, None]:
-    factory = async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
-    async with factory() as session:
+async def session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(bind=engine, class_=AsyncSession, expire_on_commit=False)
+
+
+@pytest.fixture
+async def db(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[AsyncSession, None]:
+    async with session_factory() as session:
         yield session
+
+
+@pytest.fixture(autouse=True)
+def reset_presence() -> AsyncGenerator[None, None]:
+    """Presence is process-global; leaking it between tests causes phantom onlines."""
+    presence.clear()
+    yield
+    presence.clear()
+
+
+@pytest.fixture
+async def client(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncGenerator[httpx.AsyncClient, None]:
+    """An HTTP client bound to the app with the test database injected.
+
+    ASGITransport calls the app in-process, so there is no real socket, no port
+    binding and no flakiness -- but the full middleware/exception-handler stack
+    still runs, which is exactly what these tests need to verify.
+    """
+    from app.main import create_app
+
+    app = create_app()
+
+    async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+        follow_redirects=True,
+    ) as http_client:
+        yield http_client
+
+    app.dependency_overrides.clear()
