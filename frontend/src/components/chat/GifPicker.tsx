@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { LoaderCircle, Search, Sparkles } from "lucide-react";
+import { LoaderCircle, Search, Sparkles, X } from "lucide-react";
 
 type Props = {
   onSelect: (url: string, title?: string) => void;
@@ -86,7 +86,6 @@ export function GifPicker({ onSelect, onClose }: Props) {
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
-        // Fetch from Tenor / Giphy public search endpoint or fallback to filtered curated list
         const res = await fetch(
           `https://api.giphy.com/v1/gifs/search?api_key=dc6zaTOxFJmzC&q=${encodeURIComponent(
             searchQuery
@@ -121,33 +120,42 @@ export function GifPicker({ onSelect, onClose }: Props) {
   }, [searchQuery, activeCategory]);
 
   return (
-    <div className="flex h-80 w-80 flex-col overflow-hidden rounded-[1.65rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface)_75%,transparent)] p-3.5 shadow-[0_24px_70px_color-mix(in_oklch,var(--glass-shadow)_85%,transparent)] ring-1 ring-[color-mix(in_oklch,var(--surface)_50%,transparent)] backdrop-blur-[32px]">
-      <div className="mb-2.5 flex items-center gap-2">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-fg" size={14} />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search GIFs…"
-            className="vellum-field h-9 w-full rounded-xl pl-8 pr-3 text-xs outline-none"
-            autoFocus
-          />
-        </div>
+    <div className="flex h-[25rem] w-[23rem] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-4 shadow-[0_28px_80px_var(--glass-shadow)] backdrop-blur-[36px] sm:h-[26rem] sm:w-[26rem]">
+      
+      {/* Search Input Bar */}
+      <div className="relative mb-3">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-fg" size={15} />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Search all GIFs…"
+          className="vellum-field h-10 w-full rounded-2xl pl-10 pr-9 text-xs font-semibold outline-none placeholder:text-muted-fg"
+          autoFocus
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery("")}
+            className="absolute right-2.5 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
+          >
+            <X size={13} />
+          </button>
+        )}
       </div>
 
-      {/* Categories chips */}
+      {/* Category Pills */}
       {!searchQuery && (
-        <div className="silent-scroll mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
+        <div className="silent-scroll mb-3 flex gap-1.5 overflow-x-auto border-b border-border/60 pb-2.5">
           {CATEGORIES.map((cat) => (
             <button
               key={cat.id}
               type="button"
               onClick={() => setActiveCategory(cat.id)}
-              className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+              className={`shrink-0 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all duration-150 ${
                 activeCategory === cat.id
-                  ? "bg-accent text-accent-fg shadow-sm"
-                  : "border border-border/60 bg-[var(--surface)] text-muted-fg hover:text-foreground"
+                  ? "bg-accent text-accent-fg shadow-[0_4px_12px_color-mix(in_oklch,var(--accent)_30%,transparent)]"
+                  : "border border-border/50 bg-[var(--surface)] text-muted-fg hover:border-accent/40 hover:text-foreground"
               }`}
             >
               {cat.label}
@@ -156,24 +164,25 @@ export function GifPicker({ onSelect, onClose }: Props) {
         </div>
       )}
 
-      {/* GIF Grid */}
-      <div className="silent-scroll flex-1 overflow-y-auto">
+      {/* GIF Grid Area */}
+      <div className="silent-scroll flex-1 overflow-y-auto pr-0.5">
         {loading ? (
-          <div className="flex size-full items-center justify-center">
-            <LoaderCircle className="animate-spin text-accent" size={22} />
+          <div className="flex size-full flex-col items-center justify-center text-xs text-muted-fg">
+            <LoaderCircle className="mb-2 animate-spin text-accent" size={24} />
+            Finding GIFs…
           </div>
         ) : results.length === 0 ? (
-          <div className="flex size-full items-center justify-center text-xs text-muted-fg">
-            No GIFs found.
+          <div className="flex size-full flex-col items-center justify-center text-xs text-muted-fg">
+            No GIFs found. Try another search.
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             {results.map((gif) => (
               <button
                 key={gif.id}
                 type="button"
                 onClick={() => onSelect(gif.url, gif.title)}
-                className="group relative aspect-video overflow-hidden rounded-xl border border-border/60 bg-black/20 transition duration-200 hover:scale-[1.03] hover:border-accent active:scale-95"
+                className="group relative aspect-video overflow-hidden rounded-2xl border border-border/70 bg-black/15 shadow-sm transition-all duration-200 hover:scale-[1.03] hover:border-accent hover:shadow-md active:scale-95"
               >
                 <img
                   src={gif.url}
@@ -181,8 +190,8 @@ export function GifPicker({ onSelect, onClose }: Props) {
                   loading="lazy"
                   className="size-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
-                <span className="absolute bottom-1 left-1.5 right-1.5 truncate text-[10px] font-bold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100" />
+                <span className="absolute bottom-1.5 left-2 right-2 truncate text-[10.5px] font-bold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100">
                   {gif.title}
                 </span>
               </button>

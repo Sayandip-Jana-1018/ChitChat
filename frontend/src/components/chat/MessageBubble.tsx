@@ -1,0 +1,251 @@
+"use client";
+
+/* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
+
+import { Check, CheckCheck, FileText } from "lucide-react";
+import { mediaUrl, type Attachment, type Message } from "@/lib/api";
+import { AudioPlayer } from "./AudioPlayer";
+import { MessageTools } from "./MessageTools";
+import { ALL_STICKER_GLYPHS } from "./StickerPicker";
+
+type Props = {
+  message: Message;
+  groupedWithPrevious: boolean;
+  viewerId: string | null;
+  isHighlighted?: boolean;
+  onReply: (message: Message) => void;
+  onReact: (message: Message, emoji: string) => void;
+  onEdit: (message: Message) => void;
+  onDelete: (message: Message, scope: "me" | "everyone") => void;
+  onForward: (message: Message) => void;
+  onCopy: (message: Message) => void;
+  onOpenMedia: (attachment: Attachment) => void;
+};
+
+function formatBytes(bytes?: number | null) {
+  if (!bytes || bytes <= 0) return "File";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+}
+
+export function MessageBubble({
+  message,
+  groupedWithPrevious,
+  viewerId,
+  isHighlighted,
+  onReply,
+  onReact,
+  onEdit,
+  onDelete,
+  onForward,
+  onCopy,
+  onOpenMedia,
+}: Props) {
+  const mine = message.sender?.id === viewerId;
+  const sticker = message.body && ALL_STICKER_GLYPHS.has(message.body) ? message.body : null;
+  const accentText = mine ? "text-[color-mix(in_oklch,var(--accent-fg)_72%,transparent)]" : "text-muted-fg";
+
+  return (
+    <div
+      id={`msg-${message.id}`}
+      className={`group flex items-end gap-2 transition-all duration-300 ${
+        mine ? "justify-end" : "justify-start"
+      } ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
+        isHighlighted ? "rounded-3xl p-1 ring-2 ring-accent shadow-[0_0_24px_var(--accent)]" : ""
+      }`}
+    >
+      {!mine && (
+        <div className="order-2">
+          <MessageTools
+            message={message}
+            mine={false}
+            onReply={onReply}
+            onReact={onReact}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onForward={onForward}
+            onCopy={onCopy}
+          />
+        </div>
+      )}
+
+      <article
+        className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-all ${
+          mine
+            ? "order-2 rounded-br-md bg-accent text-accent-fg"
+            : "order-1 rounded-bl-md bg-[var(--surface-strong)] text-foreground"
+        }`}
+      >
+        {message.replyTo && (
+          <div
+            className={`mb-2 border-l-2 pl-2 text-xs ${
+              mine
+                ? "border-[color-mix(in_oklch,var(--accent-fg)_56%,transparent)] text-[color-mix(in_oklch,var(--accent-fg)_75%,transparent)]"
+                : "border-accent text-muted-fg"
+            }`}
+          >
+            <p className="font-bold">{message.replyTo.senderDisplayName ?? "Message"}</p>
+            <p className="mt-0.5 line-clamp-1">
+              {message.replyTo.isDeleted ? "This message was deleted." : message.replyTo.body}
+            </p>
+          </div>
+        )}
+
+        {sticker ? (
+          <p aria-label="Sticker" className="py-1 text-5xl leading-none drop-shadow-sm select-none">
+            {sticker}
+          </p>
+        ) : (
+          <p className="whitespace-pre-wrap leading-6">{message.isDeleted ? "This message was deleted." : message.body}</p>
+        )}
+
+        {/* Attachments */}
+        {!!message.attachments?.length && (
+          <div className="mt-2 space-y-2">
+            {message.attachments.map((attachment) =>
+              attachment.kind === "image" ? (
+                <button
+                  key={attachment.id}
+                  type="button"
+                  onClick={() => onOpenMedia(attachment)}
+                  className="group/img block overflow-hidden rounded-xl border border-border/70 text-left transition hover:opacity-95"
+                >
+                  <img
+                    src={mediaUrl(attachment.url)}
+                    alt={attachment.originalFilename}
+                    className="max-h-64 w-full object-cover transition duration-300 group-hover/img:scale-[1.02]"
+                  />
+                </button>
+              ) : attachment.kind === "video" ? (
+                <div key={attachment.id} className="relative overflow-hidden rounded-xl border border-border">
+                  <video
+                    src={mediaUrl(attachment.url)}
+                    controls
+                    className="max-h-64 w-full object-cover"
+                  />
+                </div>
+              ) : attachment.kind === "audio" ? (
+                <AudioPlayer
+                  key={attachment.id}
+                  url={attachment.url}
+                  waveform={attachment.waveform ?? null}
+                  durationMs={attachment.durationMs ?? null}
+                  mine={mine}
+                />
+              ) : (
+                <a
+                  key={attachment.id}
+                  href={mediaUrl(attachment.url)}
+                  download={attachment.originalFilename}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${
+                    mine
+                      ? "border-[color-mix(in_oklch,var(--accent-fg)_35%,transparent)] bg-white/10 hover:bg-white/20"
+                      : "border-border bg-[var(--surface)] hover:border-accent"
+                  }`}
+                >
+                  <div className="grid size-9 place-items-center rounded-lg bg-[var(--accent-soft)] text-accent shadow-sm">
+                    <FileText size={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-xs font-bold leading-tight">{attachment.originalFilename}</p>
+                    <p className="mt-0.5 text-[11px] opacity-75">{formatBytes(attachment.sizeBytes)}</p>
+                  </div>
+                </a>
+              )
+            )}
+          </div>
+        )}
+
+        {/* Link previews */}
+        {!!message.linkPreviews?.length &&
+          message.linkPreviews
+            .filter((preview) => preview.status === "ok")
+            .map((preview) => (
+              <a
+                key={preview.url}
+                href={preview.canonicalUrl ?? preview.url}
+                target="_blank"
+                rel="noreferrer"
+                className={`mt-2 flex flex-col overflow-hidden rounded-xl border transition-all hover:opacity-90 ${
+                  mine
+                    ? "border-[color-mix(in_oklch,var(--accent-fg)_35%,transparent)] bg-[color-mix(in_oklch,var(--accent-strong)_20%,transparent)]"
+                    : "border-border bg-[var(--surface-strong)]"
+                }`}
+              >
+                {preview.imageUrl && (
+                  <div className="aspect-video w-full overflow-hidden border-b border-inherit">
+                    <img
+                      src={preview.imageUrl}
+                      alt={preview.title ?? preview.siteName ?? ""}
+                      className="size-full object-cover"
+                    />
+                  </div>
+                )}
+                <div className="flex flex-col p-3">
+                  {preview.siteName && (
+                    <span className={`mb-1 text-[10px] font-bold uppercase tracking-wider ${mine ? "text-accent-fg/80" : "text-muted-fg"}`}>
+                      {preview.siteName}
+                    </span>
+                  )}
+                  <span className="line-clamp-2 text-xs font-bold leading-tight">{preview.title ?? preview.url}</span>
+                  {preview.description && (
+                    <span className={`mt-1 line-clamp-2 text-[11px] leading-snug ${mine ? "text-accent-fg/90" : "text-muted-fg"}`}>
+                      {preview.description}
+                    </span>
+                  )}
+                </div>
+              </a>
+            ))}
+
+        <footer className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${accentText}`}>
+          <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+          {message.isEdited && <span>edited</span>}
+          {mine &&
+            (message.status === "read" ? (
+              <CheckCheck size={13} className="text-blue-500 drop-shadow-sm" />
+            ) : message.status === "delivered" ? (
+              <CheckCheck size={13} />
+            ) : (
+              <Check size={13} />
+            ))}
+        </footer>
+
+        {!!message.reactions?.length && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {message.reactions.map((reaction) => (
+              <button
+                key={reaction.emoji}
+                type="button"
+                onClick={() => onReact(message, reaction.emoji)}
+                className={`rounded-full border px-2 py-0.5 text-[11px] transition hover:scale-105 active:scale-95 ${
+                  reaction.reactedByMe ? "border-accent bg-[var(--accent-soft)]" : "border-border bg-[var(--surface)]"
+                }`}
+              >
+                {reaction.emoji} {reaction.count}
+              </button>
+            ))}
+          </div>
+        )}
+      </article>
+
+      {mine && (
+        <div className="order-1">
+          <MessageTools
+            message={message}
+            mine
+            onReply={onReply}
+            onReact={onReact}
+            onEdit={onEdit}
+            onDelete={onDelete}
+            onForward={onForward}
+            onCopy={onCopy}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

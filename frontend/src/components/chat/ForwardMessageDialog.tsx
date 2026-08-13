@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { Check, FileText, Forward, LoaderCircle, Search, Sparkles, UsersRound, X } from "lucide-react";
+import { Check, Forward, LoaderCircle, Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ApiError, type Conversation, type Message } from "@/lib/api";
 import { Avatar } from "@/components/ui/Avatar";
@@ -90,23 +90,28 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[300] bg-[color-mix(in_oklch,var(--background)_45%,transparent)] backdrop-blur-md" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 outline-none">
-          <div className="glass-panel max-h-[min(44rem,calc(100dvh-2rem))] overflow-y-auto bg-[var(--elev-3)] p-5 shadow-[0_32px_100px_var(--glass-shadow)] sm:p-7">
+        <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-md animate-in fade-in" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 outline-none animate-in zoom-in-95">
+          <div className="relative overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_70%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_92%,transparent)] p-6 shadow-[0_32px_90px_var(--glass-shadow)] backdrop-blur-3xl sm:p-8">
+            
+            {/* Top Right Close Button */}
             <Dialog.Close
               aria-label="Close forward dialog"
-              className="absolute right-4 top-4 grid size-9 place-items-center rounded-xl text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground"
+              className="absolute right-5 top-5 z-20 grid size-9 place-items-center rounded-full border border-border/60 bg-[var(--surface)] text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground active:scale-95"
             >
-              <X size={18} />
+              <X size={17} />
             </Dialog.Close>
 
-            <div className="flex items-center gap-3">
-              <div className="grid size-11 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_20%,transparent)]">
-                <Forward size={20} />
+            {/* Modal Header */}
+            <div className="flex items-center gap-3.5 pr-10">
+              <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
+                <Forward size={22} />
               </div>
-              <div>
-                <Dialog.Title className="text-xl font-black tracking-tight">Forward message</Dialog.Title>
-                <Dialog.Description className="text-xs text-muted-fg">
+              <div className="min-w-0">
+                <Dialog.Title className="text-xl font-black tracking-tight text-foreground">
+                  Forward message
+                </Dialog.Title>
+                <Dialog.Description className="mt-0.5 text-xs text-muted-fg">
                   Share this message with other people or groups.
                 </Dialog.Description>
               </div>
@@ -114,11 +119,11 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
 
             {/* Message preview snippet */}
             {message && (
-              <div className="mt-4 rounded-2xl border border-border/70 bg-[color-mix(in_oklch,var(--surface)_55%,transparent)] p-3 shadow-inner">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-accent">
+              <div className="mt-5 rounded-2xl border border-border/80 bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-3.5 shadow-sm">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-accent">
                   Original from {message.sender?.displayName ?? "Someone"}
                 </p>
-                <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-foreground">
+                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-foreground">
                   {message.body || (message.attachments?.length ? `[Attachment: ${message.attachments[0].originalFilename}]` : "Message")}
                 </p>
               </div>
@@ -132,12 +137,12 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search chats to forward to…"
-                className="vellum-field h-11 w-full rounded-xl pl-10 pr-3 text-xs font-semibold outline-none"
+                className="vellum-field h-11 w-full rounded-2xl pl-10 pr-4 text-xs font-semibold outline-none placeholder:text-muted-fg"
               />
             </div>
 
             {/* Conversation List */}
-            <div className="silent-scroll mt-3 max-h-60 space-y-1.5 overflow-y-auto pr-1">
+            <div className="silent-scroll mt-3 max-h-56 space-y-1.5 overflow-y-auto pr-1">
               {loading ? (
                 <div className="flex flex-col items-center justify-center py-10 text-xs text-muted-fg">
                   <LoaderCircle className="mb-2 animate-spin text-accent" size={20} />
@@ -156,10 +161,10 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
                       key={c.id}
                       type="button"
                       onClick={() => toggleSelect(c.id)}
-                      className={`flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition ${
+                      className={`flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition duration-150 ${
                         isSelected
-                          ? "border-[color-mix(in_oklch,var(--accent)_45%,var(--border))] bg-[var(--accent-soft)] text-foreground"
-                          : "border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] text-muted-fg hover:border-accent/50 hover:bg-[var(--surface)] hover:text-foreground"
+                          ? "border-[color-mix(in_oklch,var(--accent)_55%,var(--border))] bg-[var(--accent-soft)] text-foreground shadow-sm"
+                          : "border-border/60 bg-[color-mix(in_oklch,var(--surface)_70%,transparent)] text-muted-fg hover:border-accent/40 hover:bg-[var(--surface)] hover:text-foreground"
                       }`}
                     >
                       <Avatar
@@ -169,19 +174,23 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
                         presence={c.counterpart?.isOnline ? "online" : null}
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-foreground">{title}</p>
+                        <p className="truncate text-xs font-bold text-foreground sm:text-sm">{title}</p>
                         <p className="truncate text-[11px] text-muted-fg">
-                          {c.type === "group" ? `${c.participantCount ?? "Group"} members` : c.counterpart?.username ? `@${c.counterpart.username}` : "Direct message"}
+                          {c.type === "group"
+                            ? `${c.participantCount ?? "Group"} members`
+                            : c.counterpart?.username
+                            ? `@${c.counterpart.username}`
+                            : "Direct message"}
                         </p>
                       </div>
                       <div
-                        className={`grid size-6 place-items-center rounded-lg border transition ${
+                        className={`grid size-6 place-items-center rounded-xl border transition ${
                           isSelected
                             ? "border-accent bg-accent text-accent-fg"
-                            : "border-border bg-[var(--surface-strong)] text-transparent"
+                            : "border-border bg-[var(--surface)] text-transparent"
                         }`}
                       >
-                        <Check size={14} />
+                        <Check size={14} strokeWidth={2.5} />
                       </div>
                     </button>
                   );
@@ -196,11 +205,11 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
             )}
 
             {/* Actions */}
-            <div className="mt-5 flex items-center justify-end gap-2 border-t border-border/60 pt-4">
+            <div className="mt-6 flex items-center justify-end gap-2.5 border-t border-border/60 pt-4">
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="h-10 rounded-xl px-4 text-xs font-bold text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground"
+                className="h-10 rounded-xl px-4 text-xs font-bold text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground"
               >
                 Cancel
               </button>
