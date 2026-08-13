@@ -122,3 +122,22 @@ class AddMembersRequest(AppModel):
 
 class ChangeRoleRequest(AppModel):
     role: ParticipantRole
+
+
+class GroupInviteCreate(AppModel):
+    """All invite expiry is bounded; permanent public group links are unsafe."""
+
+    expires_in_hours: int = Field(default=168, ge=1, le=720)
+    max_uses: int | None = Field(default=None, ge=1, le=500)
+
+
+class GroupInviteRead(ResponseModel):
+    id: str
+    conversation_id: str
+    expires_at: datetime
+    max_uses: int | None
+    use_count: int
+    revoked: bool
+    created_at: datetime
+    # Only populated at creation time. List responses deliberately omit it.
+    token: str | None = None

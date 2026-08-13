@@ -196,18 +196,39 @@ class ConversationRepository:
     # ------------------------------------------------------------------
     # Writes
     # ------------------------------------------------------------------
-    async def create_direct(self, user_a: str, user_b: str) -> Conversation:
+    async def create_direct(self, user_a: str, user_b: str, occurred_at: datetime | None = None) -> Conversation:
+        from app.core.utils import new_ulid
+
+        now = occurred_at or utcnow()
         conversation = Conversation(
+            id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
             type=ConversationType.DIRECT,
             direct_key=direct_conversation_key(user_a, user_b),
             created_by=user_a,
+            created_at=now,
+            updated_at=now,
+            last_activity_at=now,
         )
         self.db.add(conversation)
         await self.db.flush()
         self.db.add_all(
             [
-                ConversationParticipant(conversation_id=conversation.id, user_id=user_a),
-                ConversationParticipant(conversation_id=conversation.id, user_id=user_b),
+                ConversationParticipant(
+                    id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
+                    conversation_id=conversation.id,
+                    user_id=user_a,
+                    joined_at=now,
+                    created_at=now,
+                    updated_at=now,
+                ),
+                ConversationParticipant(
+                    id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
+                    conversation_id=conversation.id,
+                    user_id=user_b,
+                    joined_at=now,
+                    created_at=now,
+                    updated_at=now,
+                ),
             ]
         )
         await self.db.flush()
@@ -220,12 +241,20 @@ class ConversationRepository:
         creator_id: str,
         member_ids: list[str],
         avatar_url: str | None,
+        occurred_at: datetime | None = None,
     ) -> Conversation:
+        from app.core.utils import new_ulid
+
+        now = occurred_at or utcnow()
         conversation = Conversation(
+            id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
             type=ConversationType.GROUP,
             title=title,
             avatar_url=avatar_url,
             created_by=creator_id,
+            created_at=now,
+            updated_at=now,
+            last_activity_at=now,
         )
         self.db.add(conversation)
         await self.db.flush()
@@ -233,9 +262,13 @@ class ConversationRepository:
         # The creator is automatically an admin; everyone else starts as a member.
         self.db.add(
             ConversationParticipant(
+                id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
                 conversation_id=conversation.id,
                 user_id=creator_id,
                 role=ParticipantRole.ADMIN,
+                joined_at=now,
+                created_at=now,
+                updated_at=now,
             )
         )
         for member_id in member_ids:
@@ -243,9 +276,13 @@ class ConversationRepository:
                 continue
             self.db.add(
                 ConversationParticipant(
+                    id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
                     conversation_id=conversation.id,
                     user_id=member_id,
                     role=ParticipantRole.MEMBER,
+                    joined_at=now,
+                    created_at=now,
+                    updated_at=now,
                 )
             )
         await self.db.flush()

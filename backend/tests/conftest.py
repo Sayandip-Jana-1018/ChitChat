@@ -8,9 +8,27 @@ new connection would otherwise get its own empty database.
 from __future__ import annotations
 
 import os
+import tempfile
 from collections.abc import AsyncGenerator
+from pathlib import Path
 
 os.environ.setdefault("ENVIRONMENT", "test")
+
+# Point the *module-level* engine at a throwaway database before app.core.config
+# is imported anywhere.
+#
+# Why this is load-bearing: most tests inject a session by overriding the get_db
+# dependency, but three code paths deliberately bypass dependencies and use
+# `SessionFactory` directly -- the WebSocket route, the link-preview task and the
+# disappearing sweeper -- because they outlive a request. Anything that boots the
+# app's lifespan (Starlette's TestClient does) therefore starts the sweeper
+# against whatever DATABASE_URL says. Without this override that is the developer's
+# real `vellum.db`, and the sweeper will happily purge genuinely expired seed data
+# and delete orphaned uploads from disk as a side effect of running the tests.
+_TEST_DB_DIR = Path(tempfile.gettempdir()) / "vellum-tests"
+_TEST_DB_DIR.mkdir(parents=True, exist_ok=True)
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{(_TEST_DB_DIR / 'sidecar.db').as_posix()}"
+os.environ.setdefault("UPLOAD_DIR", str(_TEST_DB_DIR / "uploads"))
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402

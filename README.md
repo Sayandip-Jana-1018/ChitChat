@@ -1,10 +1,10 @@
-# Vellum
+# ChitChat
 
 A real-time, end-to-end-styled messenger for the web — one-on-one and group chat with live
 presence, typing indicators, read receipts, reactions, replies, attachments, voice notes and
 disappearing messages.
 
-Vellum deliberately keeps **Signal Messenger's** information architecture and interaction
+ChitChat deliberately keeps **Signal Messenger's** information architecture and interaction
 model (two-pane layout, conversation-list filters, bubble/check-mark conventions, inline group
 system messages) while replacing its visual skin with an original **Apple-style glass**
 design language: frosted vibrancy panels layered over a live WebGL ambient background, a
@@ -99,6 +99,6 @@ _Filled in at Phase 15._
 
 - The ambient WebGL background technique is adapted from
   [React Bits](https://reactbits.dev) ("Molten Metal"), restyled to derive its palette from
-  Vellum's live theme accent colour and re-tuned for low-intensity ambient use.
-- Signal Messenger is the UX reference this project deliberately mirrors. Vellum is an
+  ChitChat's live theme accent colour and re-tuned for low-intensity ambient use.
+- Signal Messenger is the UX reference this project deliberately mirrors. ChitChat is an
   independent educational clone and is not affiliated with or endorsed by Signal.

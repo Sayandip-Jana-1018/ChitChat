@@ -62,6 +62,7 @@ class EventType(StrEnum):
 
     # --- outbound: preferences ---
     SETTINGS_UPDATED = "settings.updated"
+    USER_UPDATED = "user.updated"
 
     # --- protocol ---
     PING = "ping"

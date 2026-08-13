@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -16,8 +17,11 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.api.v1 import api_router
 from app.core.config import settings
 from app.core.errors import AppError, ErrorCode
+from app.core.media_middleware import MediaSecurityMiddleware
 from app.realtime.connection_manager import manager
 from app.realtime.ws_router import router as ws_router
+from app.services.link_preview_service import shutdown_background_tasks
+from app.workers.disappearing_sweeper import run_sweeper
 
 logger = logging.getLogger("vellum")
 
@@ -37,7 +41,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings.validate_production_safety()
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     logger.info("Vellum starting in %s mode", settings.ENVIRONMENT)
+
+    # Not started under test: the sweeper is a destructive background job, and a
+    # test that merely boots the app should never mutate a database or delete
+    # files. Its logic is covered directly via `sweep_once()`.
+    sweeper_task = (
+        None if settings.is_testing else asyncio.create_task(run_sweeper())
+    )
     yield
+
+    # Cancel the sweeper before closing sockets: it may still be broadcasting.
+    if sweeper_task is not None:
+        sweeper_task.cancel()
+        try:
+            await sweeper_task
+        except asyncio.CancelledError:
+            pass
+
+    # Drain in-flight link-preview fetches so they cannot outlive the event loop
+    # (an orphaned aiosqlite connection surfaces as "Event loop is closed").
+    await shutdown_background_tasks()
+
     await manager.close_all()
     logger.info("Vellum shutting down")
 
@@ -72,8 +96,11 @@ def create_app() -> FastAPI:
 
     # Uploaded media is served straight off disk. In a real deployment this would
     # sit behind a CDN or object store; local disk keeps the project dependency-free.
+    # Wrapped with security headers (nosniff, CSP, Content-Disposition) to mitigate
+    # XSS from mislabelled uploads.
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    app.mount("/media", StaticFiles(directory=settings.UPLOAD_DIR), name="media")
+    media_app = MediaSecurityMiddleware(StaticFiles(directory=settings.UPLOAD_DIR))
+    app.mount("/media", media_app, name="media")
 
     _register_exception_handlers(app)
 

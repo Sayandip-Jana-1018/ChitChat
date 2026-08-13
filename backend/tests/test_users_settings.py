@@ -195,6 +195,15 @@ class TestProfileUpdates:
         )
         assert response.status_code == 409
 
+    async def test_username_only_account_cannot_remove_its_last_identifier(
+        self, client: httpx.AsyncClient
+    ) -> None:
+        token, _ = await register(client, "alice")
+        response = await client.patch(
+            "/api/v1/users/me", headers=auth_headers(token), json={"username": None}
+        )
+        assert response.status_code == 400
+
     async def test_unknown_user_returns_404_envelope(self, client: httpx.AsyncClient) -> None:
         token, _ = await register(client, "alice")
         response = await client.get("/api/v1/users/01NOPE", headers=auth_headers(token))

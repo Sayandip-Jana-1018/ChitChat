@@ -140,7 +140,7 @@ Commit once per phase. **Do not push to any remote without explicit user instruc
 | Phase | Status |
 |---|---|
 | 1. Repo scaffold, env templates, README skeleton | ✅ Done |
-| 2. Schema: 14 models, async engine, Alembic initial migration | ✅ Done |
+| 2. Schema: 15 models, async engine, Alembic migrations | ✅ Done |
 | 3. Auth: OTP, JWT + rotating refresh, ws-tickets, users, settings | ✅ Done |
 | 4. Conversations, messages, groups, receipts, reactions, contacts+blocking, scoped search, realtime fan-out | ✅ Done |
 | 5. Uploads, link previews, disappearing sweeper | ⬜ **NEXT** |
@@ -206,7 +206,7 @@ MessageDeletion, MessageReceipt, MessageReaction, MessageMention), `attachment.p
 | File | Count | Covers |
 |---|---|---|
 | `test_schema_integrity.py` | 16 | FK cascades, CHECK constraints, uniqueness, ULID ordering, UTC round-trip, enum storage |
-| `test_migration_parity.py` | 2 | migration ≡ models; table count is 14 |
+| `test_migration_parity.py` | 2 | migration ≡ models; table count is 15 |
 | `test_auth.py` | 29 | OTP lifecycle, rate limits, refresh rotation + reuse detection, token-type confusion |
 | `test_users_settings.py` | 14 | partial settings updates, theme persistence, presence privacy gating, search |
 | `test_messaging.py` | 31 | authorization, pagination, status lifecycle, unread derivation, list ordering, drafts |
@@ -222,7 +222,7 @@ MessageDeletion, MessageReceipt, MessageReaction, MessageMention), `attachment.p
 
 ---
 
-## 6. Database schema — 14 tables
+## 6. Database schema — 15 tables
 
 All PKs are 26-char **ULID** strings (time-sortable → keyset pagination needs no sequence column).
 All datetimes are tz-aware UTC via `UTCDateTime`.
@@ -243,6 +243,7 @@ All datetimes are tz-aware UTC via `UTCDateTime`.
 | 12 | `message_mentions` | `user_id`, `offset`, `length` |
 | 13 | `attachments` | `message_id` (nullable until sent), `uploader_id`, `kind`, `original_filename`, `stored_filename` uq, `storage_path`, `mime_type`, `size_bytes`, `width`, `height`, `duration_ms`, `waveform` (JSON) |
 | 14 | `link_previews` | `url`, `canonical_url`, `title`, `description`, `image_url`, `site_name`, `status`, `fetched_at` |
+| 15 | `group_invites` | hashed revocable invite token, expiry, use cap, creator, usage count |
 
 **Deliberately not a table:** `conversation_events`. Group/system events are `messages` rows with
 `type='system'` so they paginate, sort and day-divide with the thread — exactly as Signal renders
@@ -529,7 +530,7 @@ accents; **zero console errors/warnings**.
 
 ### Phase 15 — Docs + deploy
 Root `README.md`: setup/run (incl. seeding), stack + rationale, architecture overview with
-REST-vs-WebSocket responsibility split, full schema (state **14 tables**), API table, feature
+REST-vs-WebSocket responsibility split, full schema (state **15 tables**), API table, feature
 list mapped to the assignment's must-have/bonus/placeholder lists, and an **Assumptions** section
 covering how OTP and encryption are mocked, how presence is derived, and how disappearing
 messages are enforced. Credit React Bits for the background technique.

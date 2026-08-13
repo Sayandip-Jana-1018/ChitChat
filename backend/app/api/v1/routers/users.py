@@ -15,6 +15,8 @@ from app.schemas.user import (
 )
 from app.services.serializers import serialize_me, serialize_settings, serialize_user
 from app.services.user_service import UserService
+from app.realtime.connection_manager import manager
+from app.realtime.events import EventType, event
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -49,7 +51,15 @@ async def update_my_settings(
     db: DbSession,
 ) -> UserSettingsRead:
     await UserService(db).update_settings(user, payload)
-    return serialize_settings(user)
+    result = serialize_settings(user)
+    # Settings are account data, not just a local UI preference. Other open
+    # tabs/devices receive the canonical server result after the transaction
+    # commits, while a reconnect still hydrates correctly through REST.
+    await manager.send_to_user(
+        user.id,
+        event(EventType.SETTINGS_UPDATED, settings=result.model_dump(by_alias=True, mode="json")),
+    )
+    return result
 
 
 @router.get(

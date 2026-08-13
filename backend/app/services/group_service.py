@@ -48,6 +48,7 @@ class GroupService:
         event_type: SystemEvent,
         body: str,
         meta: dict,
+        occurred_at: datetime | None = None,
     ) -> Message:
         """Append an inline system message to the thread.
 
@@ -62,6 +63,7 @@ class GroupService:
             message_type=MessageType.SYSTEM,
             system_event=event_type,
             system_meta=meta,
+            occurred_at=occurred_at,
         )
         await self.conversations.touch(conversation)
         return message
@@ -117,7 +119,7 @@ class GroupService:
     # Creation
     # ------------------------------------------------------------------
     async def create_group(
-        self, *, creator_id: str, payload: GroupConversationCreate
+        self, *, creator_id: str, payload: GroupConversationCreate, occurred_at: datetime | None = None
     ) -> ConversationRead:
         member_ids = [uid for uid in dict.fromkeys(payload.member_ids) if uid != creator_id]
         if not member_ids:
@@ -132,6 +134,7 @@ class GroupService:
             creator_id=creator_id,
             member_ids=member_ids,
             avatar_url=payload.avatar_url,
+            occurred_at=occurred_at,
         )
 
         creator = await self.users.get(creator_id)
@@ -141,6 +144,7 @@ class GroupService:
             event_type=SystemEvent.GROUP_CREATED,
             body=f"{creator_name} created the group",
             meta={"actorId": creator_id},
+            occurred_at=occurred_at,
         )
         await self.db.commit()
 
@@ -168,7 +172,7 @@ class GroupService:
     # Membership
     # ------------------------------------------------------------------
     async def add_members(
-        self, *, conversation_id: str, actor_id: str, user_ids: list[str]
+        self, *, conversation_id: str, actor_id: str, user_ids: list[str], occurred_at: datetime | None = None
     ) -> ConversationRead:
         from app.services.conversation_service import ConversationService
 
@@ -199,6 +203,7 @@ class GroupService:
             event_type=SystemEvent.MEMBER_ADDED,
             body=f"{actor_name} added {', '.join(added_names)}",
             meta={"actorId": actor_id, "targetIds": added_ids},
+            occurred_at=occurred_at,
         )
         await self.db.commit()
 

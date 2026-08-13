@@ -1,0 +1,9 @@
+{
+  "name": "chitchat-workspace",
+  "private": true,
+  "scripts": {
+    "dev": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/dev.ps1",
+    "seed": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/seed.ps1"
+  },
+  "packageManager": "pnpm@9.15.0"
+}

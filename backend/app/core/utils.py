@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from ulid import ULID
 
 
-def new_ulid() -> str:
+def new_ulid(occurred_at: datetime | None = None) -> str:
     """Generate a 26-char ULID string used as a primary key.
 
     ULIDs are used instead of UUIDs because their leading 48 bits are a
@@ -17,6 +17,8 @@ def new_ulid() -> str:
     sequence column, and merging a REST page with live socket events after a
     reconnect is a trivial sort-by-id.
     """
+    if occurred_at is not None:
+        return str(ULID.from_timestamp(occurred_at.timestamp()))
     return str(ULID())
 
 

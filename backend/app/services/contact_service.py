@@ -69,6 +69,20 @@ class ContactService:
         await self.db.delete(contact)
         await self.db.commit()
 
+    async def update_contact(
+        self, *, owner_id: str, contact_id: str, nickname: str | None
+    ) -> ContactRead:
+        """Update local address-book metadata without touching the other account."""
+        contact = await self.contacts.get_by_id(contact_id, owner_id)
+        if contact is None:
+            raise NotFound("Contact not found.")
+
+        cleaned = nickname.strip() if nickname else None
+        contact.nickname = cleaned or None
+        await self.db.commit()
+        refreshed = await self.contacts.get_by_id(contact_id, owner_id)
+        return self.serialize(refreshed or contact, viewer_id=owner_id)
+
     async def set_blocked(self, *, owner_id: str, user_id: str, blocked: bool) -> ContactRead:
         """Block or unblock a user.
 

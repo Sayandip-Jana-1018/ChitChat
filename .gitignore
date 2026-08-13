@@ -4,6 +4,7 @@ __pycache__/
 *.egg-info/
 .venv/
 venv/
+.venv-*/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
@@ -42,3 +43,9 @@ desktop.ini
 coverage/
 .coverage
 htmlcov/
+
+# Local diagnostics generated while bootstrapping the API.
+backend/_probe.py
+backend/output.json
+backend/p.err
+backend/p.log

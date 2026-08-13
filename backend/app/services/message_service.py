@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -112,7 +112,12 @@ class MessageService:
         return spans
 
     async def send(
-        self, *, conversation_id: str, sender_id: str, payload: MessageCreate
+        self,
+        *,
+        conversation_id: str,
+        sender_id: str,
+        payload: MessageCreate,
+        occurred_at: datetime | None = None,
     ) -> MessageRead:
         conversation, _ = await self.conversation_service.get_participant_or_403(
             conversation_id, sender_id
@@ -163,7 +168,15 @@ class MessageService:
 
         expires_at = None
         if conversation.disappearing_seconds > 0:
-            expires_at = utcnow() + timedelta(seconds=conversation.disappearing_seconds)
+            # Anchored to the message's own timestamp, not the wall clock. For a
+            # live send these are the same, but for a backdated message (the seed
+            # script) using utcnow() would give every historical message an
+            # identical expiry -- and for anything older than the timer, an
+            # expires_at *earlier* than its created_at, which is incoherent and
+            # makes the whole backfill immediately due for purge.
+            expires_at = (occurred_at or utcnow()) + timedelta(
+                seconds=conversation.disappearing_seconds
+            )
 
         try:
             message = await self.messages.create(
@@ -174,6 +187,7 @@ class MessageService:
                 reply_to_id=payload.reply_to_id,
                 client_nonce=payload.client_nonce,
                 expires_at=expires_at,
+                occurred_at=occurred_at,
             )
         except IntegrityError:
             # Lost a race on the (sender_id, client_nonce) unique constraint: the
@@ -196,13 +210,15 @@ class MessageService:
         if spans:
             await self.messages.add_mentions(message, spans)
 
-        await self.messages.create_receipts(message, recipient_ids)
+        await self.messages.create_receipts(message, recipient_ids, occurred_at=occurred_at)
         await self.conversations.touch(conversation)
         await self.db.commit()
 
-        return await self._broadcast_new_message(message.id, sender_id=sender_id)
+        return await self._broadcast_new_message(message.id, sender_id=sender_id, body=message.body)
 
-    async def _broadcast_new_message(self, message_id: str, *, sender_id: str) -> MessageRead:
+    async def _broadcast_new_message(
+        self, message_id: str, *, sender_id: str, body: str | None = None
+    ) -> MessageRead:
         """Fan out a persisted message and return the sender's view of it.
 
         Broadcasting happens strictly *after* commit. Emitting before the
@@ -226,6 +242,13 @@ class MessageService:
                 # The sender's originating tab already has the HTTP response, but
                 # their *other* tabs still need the event, so no exclusion here.
             )
+
+        # Schedule link preview fetch after broadcast, so send latency never
+        # depends on a third-party fetch.
+        from app.services.link_preview_service import schedule_preview_fetch
+
+        schedule_preview_fetch(message_id, body)
+
         return serialize_message(stored, viewer_id=sender_id)
 
     # ------------------------------------------------------------------
@@ -349,13 +372,15 @@ class MessageService:
     # ------------------------------------------------------------------
     # Reactions
     # ------------------------------------------------------------------
-    async def add_reaction(self, *, message_id: str, user_id: str, emoji: str) -> MessageRead:
+    async def add_reaction(
+        self, *, message_id: str, user_id: str, emoji: str, occurred_at: datetime | None = None
+    ) -> MessageRead:
         message = await self.get_visible_or_404(message_id, user_id)
         if message.deleted_for_everyone:
             raise BadRequest("You cannot react to a deleted message.")
 
         created = await self.messages.add_reaction(
-            message_id=message.id, user_id=user_id, emoji=emoji
+            message_id=message.id, user_id=user_id, emoji=emoji, occurred_at=occurred_at
         )
         await self.db.commit()
 
@@ -417,7 +442,9 @@ class MessageService:
     # ------------------------------------------------------------------
     # Delivery acknowledgements
     # ------------------------------------------------------------------
-    async def acknowledge_delivery(self, *, message_ids: list[str], user_id: str) -> None:
+    async def acknowledge_delivery(
+        self, *, message_ids: list[str], user_id: str, occurred_at: datetime | None = None
+    ) -> None:
         """Promote receipts to DELIVERED when a recipient's client receives them.
 
         Driven by the socket rather than by the sender: "delivered" means *this
@@ -426,7 +453,7 @@ class MessageService:
         updated: dict[str, list[str]] = {}
         for message_id in message_ids[:200]:
             receipt = await self.messages.advance_receipt(
-                message_id=message_id, user_id=user_id, status=ReceiptStatus.DELIVERED
+                message_id=message_id, user_id=user_id, status=ReceiptStatus.DELIVERED, occurred_at=occurred_at
             )
             if receipt is None:
                 continue
@@ -487,7 +514,11 @@ class MessageService:
             for original in originals:
                 expires_at = None
                 if conversation.disappearing_seconds > 0:
-                    expires_at = utcnow() + timedelta(seconds=conversation.disappearing_seconds)
+                    # A forwarded copy inherits the *target* conversation's timer,
+                    # measured from when the copy was made.
+                    expires_at = utcnow() + timedelta(
+                        seconds=conversation.disappearing_seconds
+                    )
 
                 copy = await self.messages.create(
                     conversation_id=conversation_id,

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -148,8 +150,12 @@ class MessageRepository:
         expires_at=None,
         system_event: SystemEvent | None = None,
         system_meta: dict | None = None,
+        occurred_at: datetime | None = None,
     ) -> Message:
+        from app.core.utils import new_ulid
+
         message = Message(
+            id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
             conversation_id=conversation_id,
             sender_id=sender_id,
             body=body,
@@ -160,22 +166,30 @@ class MessageRepository:
             system_event=system_event,
             system_meta=system_meta,
         )
+        if occurred_at:
+            message.created_at = occurred_at
+            message.updated_at = occurred_at
         self.db.add(message)
         await self.db.flush()
         return message
 
-    async def create_receipts(self, message: Message, recipient_ids: list[str]) -> None:
+    async def create_receipts(
+        self, message: Message, recipient_ids: list[str], occurred_at: datetime | None = None
+    ) -> None:
         """Seed a SENT receipt per recipient at insert time.
 
         Creating rows up front (rather than on first delivery) means the sender's
         status aggregate has a complete denominator immediately -- "delivered to 1
         of 4" is knowable without guessing how many recipients there should be.
         """
+        from app.core.utils import new_ulid
+
         for recipient_id in recipient_ids:
             if recipient_id == message.sender_id:
                 continue
             self.db.add(
                 MessageReceipt(
+                    id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
                     message_id=message.id,
                     user_id=recipient_id,
                     status=ReceiptStatus.SENT,
@@ -193,7 +207,7 @@ class MessageRepository:
         await self.db.flush()
 
     async def advance_receipt(
-        self, *, message_id: str, user_id: str, status: ReceiptStatus
+        self, *, message_id: str, user_id: str, status: ReceiptStatus, occurred_at: datetime | None = None
     ) -> MessageReceipt | None:
         """Move a receipt forward, never backward.
 
@@ -213,7 +227,7 @@ class MessageRepository:
             return receipt
 
         receipt.status = status
-        now = utcnow()
+        now = occurred_at or utcnow()
         if status is ReceiptStatus.DELIVERED and receipt.delivered_at is None:
             receipt.delivered_at = now
         if status is ReceiptStatus.READ:
@@ -242,9 +256,11 @@ class MessageRepository:
         )
 
     async def add_reaction(
-        self, *, message_id: str, user_id: str, emoji: str
+        self, *, message_id: str, user_id: str, emoji: str, occurred_at: datetime | None = None
     ) -> MessageReaction | None:
         """Add a reaction. Returns None when it already exists (idempotent)."""
+        from app.core.utils import new_ulid
+
         existing = await self.db.scalar(
             select(MessageReaction).where(
                 MessageReaction.message_id == message_id,
@@ -255,7 +271,11 @@ class MessageRepository:
         if existing is not None:
             return None
         reaction = MessageReaction(
-            message_id=message_id, user_id=user_id, emoji=emoji, created_at=utcnow()
+            id=new_ulid(occurred_at=occurred_at) if occurred_at else new_ulid(),
+            message_id=message_id,
+            user_id=user_id,
+            emoji=emoji,
+            created_at=occurred_at or utcnow(),
         )
         self.db.add(reaction)
         await self.db.flush()

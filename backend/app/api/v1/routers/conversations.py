@@ -17,10 +17,13 @@ from app.schemas.conversation import (
     DirectConversationCreate,
     DraftUpdate,
     GroupConversationCreate,
+    GroupInviteCreate,
+    GroupInviteRead,
 )
 from app.schemas.message import MessageCreate, MessageRead, ReadReceiptRequest
 from app.services.conversation_service import ConversationService
 from app.services.group_service import GroupService
+from app.services.group_invite_service import GroupInviteService
 from app.services.message_service import MessageService
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -219,3 +222,54 @@ async def change_role(
 async def leave_group(conversation_id: str, user: CurrentUser, db: DbSession) -> OkResponse:
     await GroupService(db).leave(conversation_id=conversation_id, user_id=user.id)
     return OkResponse()
+
+
+# ---------------------------------------------------------------------------
+# Invite links
+# ---------------------------------------------------------------------------
+@router.post(
+    "/{conversation_id}/invites",
+    response_model=GroupInviteRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a revocable, expiring group invite link (admin only)",
+)
+async def create_group_invite(
+    conversation_id: str, payload: GroupInviteCreate, user: CurrentUser, db: DbSession
+) -> GroupInviteRead:
+    return await GroupInviteService(db).create(
+        conversation_id=conversation_id, actor_id=user.id, payload=payload
+    )
+
+
+@router.get(
+    "/{conversation_id}/invites",
+    response_model=list[GroupInviteRead],
+    summary="List group invite links without exposing their bearer tokens",
+)
+async def list_group_invites(
+    conversation_id: str, user: CurrentUser, db: DbSession
+) -> list[GroupInviteRead]:
+    return await GroupInviteService(db).list(conversation_id=conversation_id, actor_id=user.id)
+
+
+@router.delete(
+    "/{conversation_id}/invites/{invite_id}",
+    response_model=OkResponse,
+    summary="Revoke a group invite link (admin only)",
+)
+async def revoke_group_invite(
+    conversation_id: str, invite_id: str, user: CurrentUser, db: DbSession
+) -> OkResponse:
+    await GroupInviteService(db).revoke(
+        conversation_id=conversation_id, invite_id=invite_id, actor_id=user.id
+    )
+    return OkResponse()
+
+
+@router.post(
+    "/invites/{token}/join",
+    response_model=ConversationRead,
+    summary="Join a group through an active invite link",
+)
+async def join_group_invite(token: str, user: CurrentUser, db: DbSession) -> ConversationRead:
+    return await GroupInviteService(db).join(token=token, user_id=user.id)

@@ -6,7 +6,7 @@ from fastapi import APIRouter, status
 
 from app.core.deps import CurrentUser, DbSession
 from app.schemas.common import OkResponse
-from app.schemas.contact import ContactCreate, ContactRead
+from app.schemas.contact import ContactCreate, ContactRead, ContactUpdate
 from app.services.contact_service import ContactService
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
@@ -28,6 +28,20 @@ async def add_contact(
 ) -> ContactRead:
     return await ContactService(db).add_contact(
         owner_id=user.id, user_id=payload.user_id, nickname=payload.nickname
+    )
+
+
+@router.patch(
+    "/{contact_id}",
+    response_model=ContactRead,
+    summary="Rename a saved contact for yourself",
+)
+async def update_contact(
+    contact_id: str, payload: ContactUpdate, user: CurrentUser, db: DbSession
+) -> ContactRead:
+    """A nickname is private address-book data; it never changes their profile."""
+    return await ContactService(db).update_contact(
+        owner_id=user.id, contact_id=contact_id, nickname=payload.nickname
     )
 
 

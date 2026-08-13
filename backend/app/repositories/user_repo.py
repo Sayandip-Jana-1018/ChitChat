@@ -9,9 +9,10 @@ from __future__ import annotations
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.models import Contact, User, UserSettings
+from app.models.conversation import ConversationParticipant
 
 
 class UserRepository:
@@ -66,7 +67,12 @@ class UserRepository:
         blocked, otherwise blocking would be trivially circumvented by starting a
         fresh conversation.
         """
-        term = f"%{query.strip().lower()}%"
+        # People conventionally paste either ``@username`` or a formatted phone
+        # number. Search against our canonical values without making them edit
+        # the text first. The registration layer still owns strict validation.
+        raw_query = query.strip().lstrip("@").lower()
+        compact_phone = "".join(char for char in raw_query if char.isdigit() or char == "+")
+        term = f"%{raw_query}%"
 
         blocked_me = (
             select(Contact.owner_id)
@@ -82,7 +88,7 @@ class UserRepository:
                 or_(
                     func.lower(User.username).like(term),
                     func.lower(User.display_name).like(term),
-                    User.phone.like(term),
+                    User.phone.like(f"%{compact_phone}%" if compact_phone else term),
                 ),
             )
             .options(selectinload(User.settings))
@@ -96,3 +102,19 @@ class UserRepository:
             user.settings = UserSettings()
             await self.db.flush()
         return user.settings
+
+    async def active_conversation_member_ids(self, user_id: str) -> list[str]:
+        """Return active peers who share a conversation with this user."""
+        owner = aliased(ConversationParticipant)
+        member = aliased(ConversationParticipant)
+        statement = (
+            select(member.user_id)
+            .join(owner, owner.conversation_id == member.conversation_id)
+            .where(
+                owner.user_id == user_id,
+                owner.left_at.is_(None),
+                member.left_at.is_(None),
+            )
+            .distinct()
+        )
+        return list(await self.db.scalars(statement))

@@ -156,7 +156,7 @@ class ConversationService:
     # ------------------------------------------------------------------
     # Creation
     # ------------------------------------------------------------------
-    async def create_direct(self, *, viewer_id: str, other_user_id: str) -> ConversationRead:
+    async def create_direct(self, *, viewer_id: str, other_user_id: str, occurred_at: datetime | None = None) -> ConversationRead:
         """Get-or-create the 1:1 conversation with another user.
 
         Idempotent: tapping "message" twice returns the same conversation. The
@@ -175,7 +175,7 @@ class ConversationService:
             return await self.serialize(existing, viewer_id=viewer_id)
 
         try:
-            conversation = await self.conversations.create_direct(viewer_id, other_user_id)
+            conversation = await self.conversations.create_direct(viewer_id, other_user_id, occurred_at=occurred_at)
             await self.db.commit()
         except IntegrityError:
             await self.db.rollback()
@@ -232,7 +232,7 @@ class ConversationService:
         await self.db.commit()
 
     async def mark_read(
-        self, *, conversation_id: str, user_id: str, up_to_message_id: str | None = None
+        self, *, conversation_id: str, user_id: str, up_to_message_id: str | None = None, occurred_at: datetime | None = None
     ) -> ConversationRead:
         """Advance the read pointer and emit read receipts.
 
@@ -256,7 +256,7 @@ class ConversationService:
             or target_id > participant.last_read_message_id
         ):
             participant.last_read_message_id = target_id
-            participant.last_read_at = utcnow()
+            participant.last_read_at = occurred_at or utcnow()
 
         user = await self.users.get(user_id)
         send_receipts = user is None or user.settings is None or user.settings.read_receipts_enabled
@@ -270,7 +270,7 @@ class ConversationService:
             )
             for message_id in candidate_ids:
                 receipt = await self.messages.advance_receipt(
-                    message_id=message_id, user_id=user_id, status=ReceiptStatus.READ
+                    message_id=message_id, user_id=user_id, status=ReceiptStatus.READ, occurred_at=occurred_at
                 )
                 if receipt is not None:
                     updated_message_ids.append(message_id)

@@ -56,6 +56,24 @@ class TestContacts:
         assert response.status_code == 200
         assert (await alice.get("/api/v1/contacts")).json() == []
 
+    async def test_contact_nickname_is_private_and_editable(
+        self, client: httpx.AsyncClient
+    ) -> None:
+        alice = await make_actor(client, "alice")
+        bob = await make_actor(client, "bob")
+        created = await alice.post(
+            "/api/v1/contacts", json={"userId": bob.id, "nickname": "Bob from work"}
+        )
+
+        renamed = await alice.patch(
+            f"/api/v1/contacts/{created.json()['id']}", json={"nickname": "Robert"}
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["nickname"] == "Robert"
+
+        listing = await bob.get("/api/v1/contacts")
+        assert listing.json() == []
+
     async def test_cannot_remove_someone_elses_contact(self, client: httpx.AsyncClient) -> None:
         alice = await make_actor(client, "alice")
         bob = await make_actor(client, "bob")

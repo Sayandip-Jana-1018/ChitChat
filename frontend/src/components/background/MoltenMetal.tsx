@@ -1,6 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import { Renderer, Program, Mesh, Triangle } from 'ogl';
 
+// Adapted from React Bits' Molten Metal technique; Vellum derives its palette from theme tokens.
+
 export type MoltenMetalColorMode = 'molten' | 'ember' | 'frost';
 
 export interface MoltenMetalProps {
@@ -19,14 +21,25 @@ export interface MoltenMetalProps {
   colorMode?: MoltenMetalColorMode;
   grain?: boolean;
   grainIntensity?: number;
-  mouseInteraction?: boolean;
-  mouseStrength?: number;
   opacity?: number;
+  paused?: boolean;
+  fpsCap?: number;
+  dprCap?: number;
   className?: string;
 }
 
-const hexToRgb = (hex: string): [number, number, number] => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+const cssColorToRgb = (color: string): [number, number, number] => {
+  const variable = /^var\((--[^)]+)\)$/.exec(color)?.[1];
+  const requested = variable ? getComputedStyle(document.documentElement).getPropertyValue(variable).trim() : color;
+  const probe = document.createElement('span');
+  probe.style.color = requested;
+  probe.hidden = true;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).color;
+  probe.remove();
+  const rgb = resolved.match(/\d+(?:\.\d+)?/g);
+  if (rgb && rgb.length >= 3) return [Number(rgb[0]) / 255, Number(rgb[1]) / 255, Number(rgb[2]) / 255];
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(requested);
   if (!result) return [1, 1, 1];
   return [parseInt(result[1], 16) / 255, parseInt(result[2], 16) / 255, parseInt(result[3], 16) / 255];
 };
@@ -57,9 +70,6 @@ uniform float uColorMode;
 uniform float uGrain;
 uniform float uGrainIntensity;
 uniform float uOpacity;
-uniform vec2 uMouse;
-uniform float uMouseStrength;
-uniform bool uEnableMouse;
 uniform vec3 uColor1;
 uniform vec3 uColor2;
 uniform vec3 uColor3;
@@ -72,12 +82,6 @@ float hash(vec2 p) {
 void main() {
   float time = iTime * uSpeed;
   vec2 p = uScale * ((gl_FragCoord.xy - 0.5 * iResolution.xy) / iResolution.y) - 0.5;
-
-  vec2 drift = vec2(0.0);
-  if (uEnableMouse) {
-    drift = (uMouse - 0.5) * uMouseStrength * 2.0;
-  }
-  p += drift;
 
   vec2 i = p;
   float c = 0.0;
@@ -128,12 +132,10 @@ type MoltenMetalCtx = {
   program: InstanceType<typeof Program>;
   mesh: InstanceType<typeof Mesh>;
 };
-const ctxMap = new WeakMap<HTMLDivElement, MoltenMetalCtx>();
-
 const MoltenMetal: React.FC<MoltenMetalProps> = ({
-  color1 = '#5227FF',
-  color2 = '#FF9FFC',
-  color3 = '#FFFFFF',
+  color1 = 'var(--molten-color-1)',
+  color2 = 'var(--molten-color-2)',
+  color3 = 'var(--molten-color-3)',
   speed = 0.35,
   scale = 4,
   detail = 3,
@@ -146,24 +148,32 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
   colorMode = 'molten',
   grain = true,
   grainIntensity = 0.05,
-  mouseInteraction = true,
-  mouseStrength = 0.3,
   opacity = 1.0,
+  paused = false,
+  fpsCap = 60,
+  dprCap = 2,
   className = ''
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const ctxRef = useRef<MoltenMetalCtx | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    const renderer = new Renderer({
-      webgl: 2,
-      alpha: true,
-      premultipliedAlpha: true,
-      antialias: false,
-      dpr: Math.min(window.devicePixelRatio || 1, 2)
-    });
+    let renderer: InstanceType<typeof Renderer>;
+    try {
+      renderer = new Renderer({
+        webgl: 2,
+        alpha: true,
+        premultipliedAlpha: true,
+        antialias: false,
+        dpr: Math.min(window.devicePixelRatio || 1, dprCap)
+      });
+    } catch {
+      // The CSS backdrop remains complete when WebGL is unavailable or blocked.
+      return;
+    }
 
     const gl = renderer.gl;
     gl.clearColor(0, 0, 0, 0);
@@ -193,9 +203,6 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
         uGrain: { value: 1 },
         uGrainIntensity: { value: 0.05 },
         uOpacity: { value: 1.0 },
-        uMouse: { value: new Float32Array([0.5, 0.5]) },
-        uMouseStrength: { value: 0.3 },
-        uEnableMouse: { value: true },
         uColor1: { value: new Float32Array([1, 1, 1]) },
         uColor2: { value: new Float32Array([1, 1, 1]) },
         uColor3: { value: new Float32Array([1, 1, 1]) }
@@ -203,7 +210,7 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
     });
 
     const mesh = new Mesh(gl, { geometry, program });
-    ctxMap.set(container, { renderer, program, mesh });
+    ctxRef.current = { renderer, program, mesh };
 
     const setSize = () => {
       const rect = container.getBoundingClientRect();
@@ -220,39 +227,23 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
     ro.observe(container);
     setSize();
 
-    const targetMouse: [number, number] = [0.5, 0.5];
-    const currentMouse: [number, number] = [0.5, 0.5];
-
-    const handleMouseMove = (e: MouseEvent) => {
-      const rect = canvas.getBoundingClientRect();
-      targetMouse[0] = (e.clientX - rect.left) / rect.width;
-      targetMouse[1] = 1.0 - (e.clientY - rect.top) / rect.height;
-    };
-    const handleMouseLeave = () => {
-      targetMouse[0] = 0.5;
-      targetMouse[1] = 0.5;
-    };
-    canvas.addEventListener('mousemove', handleMouseMove);
-    canvas.addEventListener('mouseleave', handleMouseLeave);
-
     let raf = 0;
+    let lastFrame = 0;
     let isVisible = true;
     let isPageVisible = !document.hidden;
     const t0 = performance.now();
 
     const loop = (t: number) => {
-      program.uniforms.iTime.value = (t - t0) * 0.001;
-      currentMouse[0] += 0.05 * (targetMouse[0] - currentMouse[0]);
-      currentMouse[1] += 0.05 * (targetMouse[1] - currentMouse[1]);
-      const m = program.uniforms.uMouse.value as Float32Array;
-      m[0] = currentMouse[0];
-      m[1] = currentMouse[1];
-      renderer.render({ scene: mesh });
+      if (t - lastFrame >= 1000 / fpsCap) {
+        program.uniforms.iTime.value = (t - t0) * 0.001;
+        renderer.render({ scene: mesh });
+        lastFrame = t;
+      }
       raf = requestAnimationFrame(loop);
     };
 
     const tryStart = () => {
-      if (isVisible && isPageVisible && raf === 0) raf = requestAnimationFrame(loop);
+      if (!paused && isVisible && isPageVisible && raf === 0) raf = requestAnimationFrame(loop);
     };
     const tryStop = () => {
       if (raf !== 0) {
@@ -264,7 +255,7 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
     const io = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
-        isVisible ? tryStart() : tryStop();
+        if (isVisible) tryStart(); else tryStop();
       },
       { threshold: 0 }
     );
@@ -272,7 +263,7 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
 
     const onVisibility = () => {
       isPageVisible = !document.hidden;
-      isPageVisible ? tryStart() : tryStop();
+      if (isPageVisible) tryStart(); else tryStop();
     };
     document.addEventListener('visibilitychange', onVisibility);
 
@@ -283,20 +274,18 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
       ro.disconnect();
       io.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
-      canvas.removeEventListener('mousemove', handleMouseMove);
-      canvas.removeEventListener('mouseleave', handleMouseLeave);
-      ctxMap.delete(container);
+      ctxRef.current = null;
       try {
         container.removeChild(canvas);
       } catch {}
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, []);
+  }, [dprCap, fpsCap, paused]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
-    const ctx = ctxMap.get(container);
+    const ctx = ctxRef.current;
     if (!ctx) return;
     const u = ctx.program.uniforms;
 
@@ -313,11 +302,9 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
     u.uGrain.value = grain ? 1 : 0;
     u.uGrainIntensity.value = grainIntensity;
     u.uOpacity.value = opacity;
-    u.uMouseStrength.value = mouseStrength;
-    u.uEnableMouse.value = mouseInteraction;
-    const c1 = hexToRgb(color1);
-    const c2 = hexToRgb(color2);
-    const c3 = hexToRgb(color3);
+    const c1 = cssColorToRgb(color1);
+    const c2 = cssColorToRgb(color2);
+    const c3 = cssColorToRgb(color3);
     const uc1 = u.uColor1.value as Float32Array;
     const uc2 = u.uColor2.value as Float32Array;
     const uc3 = u.uColor3.value as Float32Array;
@@ -346,8 +333,6 @@ const MoltenMetal: React.FC<MoltenMetalProps> = ({
     colorMode,
     grain,
     grainIntensity,
-    mouseInteraction,
-    mouseStrength,
     opacity
   ]);
 
