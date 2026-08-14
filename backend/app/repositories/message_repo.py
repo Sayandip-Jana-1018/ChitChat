@@ -107,7 +107,9 @@ class MessageRepository:
     async def latest_visible(self, *, conversation_id: str, viewer_id: str) -> Message | None:
         """The conversation-list preview message, using the shared visibility rules."""
         statement = (
-            visible_messages_for(viewer_id, conversation_id=conversation_id)
+            visible_messages_for(
+                viewer_id, include_tombstones=False, conversation_id=conversation_id
+            )
             .order_by(Message.id.desc())
             .limit(1)
         )

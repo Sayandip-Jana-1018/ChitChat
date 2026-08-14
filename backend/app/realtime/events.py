@@ -64,6 +64,17 @@ class EventType(StrEnum):
     SETTINGS_UPDATED = "settings.updated"
     USER_UPDATED = "user.updated"
 
+    # --- bidirectional: calling & WebRTC signaling ---
+    CALL_START = "call.start"
+    CALL_INCOMING = "call.incoming"
+    CALL_ACCEPT = "call.accept"
+    CALL_REJECT = "call.reject"
+    CALL_BUSY = "call.busy"
+    CALL_SIGNAL = "call.signal"
+    CALL_MEDIA_STATE = "call.media_state"
+    CALL_LEAVE = "call.leave"
+    CALL_END = "call.end"
+
     # --- protocol ---
     PING = "ping"
     PONG = "pong"

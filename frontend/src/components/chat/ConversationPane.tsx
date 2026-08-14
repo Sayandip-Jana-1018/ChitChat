@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { api, type ApiError, type Attachment, type Conversation, type Message, type User } from "@/lib/api";
 import { type RealtimeFrame, useRealtime } from "@/components/realtime/RealtimeProvider";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
@@ -16,6 +16,10 @@ import { MediaGalleryDialog } from "./MediaGalleryDialog";
 import { LightboxViewer, type LightboxMedia } from "./LightboxViewer";
 import { ContactProfileDialog } from "./ContactProfileDialog";
 import { DeleteMessageDialog } from "./DeleteMessageDialog";
+import { CallRingingDialog, type IncomingCall } from "./CallRingingDialog";
+import { CallRoomOverlay } from "./CallRoomOverlay";
+import { WebRTCManager, type CallParticipant, type CallType, type WebRTCSignalData } from "@/lib/webrtcManager";
+import { callSounds } from "@/lib/callSounds";
 
 type MessagePage = { items: Message[]; hasMore: boolean; nextCursor: string | null };
 type Contact = { id: string; user: User; nickname: string | null; isBlocked: boolean };
@@ -30,6 +34,7 @@ function dayLabel(iso: string) {
 
 export function ConversationPane() {
   const { conversationId } = useParams<{ conversationId: string }>();
+  const searchParams = useSearchParams();
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [viewer, setViewer] = useState<User | null>(null);
@@ -55,6 +60,25 @@ export function ConversationPane() {
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [updatingState, setUpdatingState] = useState<string | null>(null);
+
+  // Calling state
+  const [activeCall, setActiveCall] = useState<{
+    callId: string;
+    callType: CallType;
+    isInitiator: boolean;
+    isConnected: boolean;
+  } | null>(null);
+  const activeCallRef = useRef<typeof activeCall>(null);
+  activeCallRef.current = activeCall;
+  const callStartTimeRef = useRef<number | null>(null);
+  const joinedParticipantsRef = useRef<Set<string>>(new Set());
+  const [incomingCall, setIncomingCall] = useState<IncomingCall | null>(null);
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [remoteParticipants, setRemoteParticipants] = useState<CallParticipant[]>([]);
+  const [isMuted, setIsMuted] = useState(false);
+  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const webrtcManagerRef = useRef<WebRTCManager | null>(null);
 
   // In-conversation search state
   const [searchOpen, setSearchOpen] = useState(false);
@@ -215,7 +239,7 @@ export function ConversationPane() {
         ]);
         if (!active) return;
         setConversation(nextConversation);
-        setMessages(page.items);
+        setMessages((page.items || []).filter((m) => !m.isDeleted));
         setViewer(me);
         setDraft(nextConversation.draftText ?? "");
         setError(null);
@@ -323,15 +347,14 @@ export function ConversationPane() {
         }
       }
       if (frame.type === "message.deleted" && typeof payload.messageId === "string") {
-        setMessages((current) =>
-          payload.scope === "me"
-            ? current.filter((item) => item.id !== payload.messageId)
-            : current.map((item) => (item.id === payload.messageId ? { ...item, isDeleted: true, body: null, attachments: [] } : item))
-        );
+        const targetId = payload.messageId;
+        setMessages((current) => current.filter((item) => item.id !== targetId));
+        window.dispatchEvent(new Event("vellum:conversationschanged"));
       }
       if (frame.type === "messages.expired" && Array.isArray(payload.messageIds)) {
         const expired = new Set(payload.messageIds.filter((id): id is string => typeof id === "string"));
         setMessages((current) => current.filter((item) => !expired.has(item.id)));
+        window.dispatchEvent(new Event("vellum:conversationschanged"));
       }
       if (frame.type === "message.status" && Array.isArray(payload.messageIds) && typeof payload.status === "string") {
         const ids = new Set(payload.messageIds.filter((id): id is string => typeof id === "string"));
@@ -369,6 +392,79 @@ export function ConversationPane() {
       if (updatedUser?.id === conversation?.counterpart?.id) {
         setConversation((current) =>
           current?.counterpart ? { ...current, counterpart: { ...current.counterpart, ...updatedUser } } : current
+        );
+      }
+
+      // --- Calling & WebRTC Signaling Events ---
+      if (frame.type === "call.start" && payload.fromUser && payload.fromUserId !== viewer?.id) {
+        if (activeCallRef.current) {
+          sendRealtime("call.busy", {
+            callId: payload.callId,
+            conversationId: payload.conversationId || conversationId,
+            toUserId: payload.fromUserId,
+          });
+          return;
+        }
+        setIncomingCall({
+          callId: payload.callId as string,
+          conversationId: (payload.conversationId as string) || conversationId,
+          callType: (payload.callType as CallType) || "audio",
+          fromUser: payload.fromUser as IncomingCall["fromUser"],
+        });
+      }
+
+      if (frame.type === "call.accept" && activeCallRef.current) {
+        callSounds.stopAllCallSounds();
+        if (!callStartTimeRef.current) callStartTimeRef.current = Date.now();
+        if (viewer?.displayName) joinedParticipantsRef.current.add(viewer.displayName);
+        const fromName = (payload.fromUser as any)?.displayName || conversation?.counterpart?.displayName;
+        if (fromName) joinedParticipantsRef.current.add(fromName);
+
+        setActiveCall((curr) => (curr ? { ...curr, isConnected: true } : null));
+        if (webrtcManagerRef.current && typeof payload.fromUserId === "string") {
+          webrtcManagerRef.current.createPeer(payload.fromUserId, true);
+        }
+      }
+
+      if (frame.type === "call.reject" || frame.type === "call.busy") {
+        if (activeCallRef.current) {
+          endCall(false);
+        }
+      }
+
+      if (frame.type === "call.end") {
+        if (activeCallRef.current) {
+          // Direct 1:1 calls cut on both sides; group calls only cut if whole room ended
+          if (conversation?.type !== "group" || payload.isAllEnded) {
+            endCall(false);
+          }
+        }
+      }
+
+      if (frame.type === "call.leave") {
+        const leavingUserId = payload.userId || payload.fromUserId;
+        if (typeof leavingUserId === "string") {
+          setRemoteParticipants((current) => current.filter((p) => p.userId !== leavingUserId));
+        }
+      }
+
+      if (frame.type === "call.signal" && webrtcManagerRef.current && typeof payload.fromUserId === "string") {
+        void webrtcManagerRef.current.handleSignal(payload.fromUserId, payload.signal as WebRTCSignalData);
+      }
+
+      if (frame.type === "call.media_state" && typeof payload.fromUserId === "string") {
+        setRemoteParticipants((current) =>
+          current.map((p) =>
+            p.userId === payload.fromUserId
+              ? {
+                  ...p,
+                  isMuted: typeof payload.isMuted === "boolean" ? payload.isMuted : p.isMuted,
+                  isCameraOff: typeof payload.isCameraOff === "boolean" ? payload.isCameraOff : p.isCameraOff,
+                  isScreenSharing:
+                    typeof payload.isScreenSharing === "boolean" ? payload.isScreenSharing : p.isScreenSharing,
+                }
+              : p
+          )
         );
       }
     }
@@ -593,17 +689,302 @@ export function ConversationPane() {
 
   async function confirmDeleteMessage(message: Message, scope: "me" | "everyone") {
     setError(null);
-    await api(`/messages/${message.id}?scope=${scope}`, { method: "DELETE" });
-    setMessages((current) =>
-      scope === "me"
-        ? current.filter((item) => item.id !== message.id)
-        : current.map((item) => (item.id === message.id ? { ...item, isDeleted: true, body: null, attachments: [] } : item))
-    );
-    if (editingMessage?.id === message.id) {
+    const targetId = message.id;
+    setMessages((current) => current.filter((item) => item.id !== targetId));
+
+    if (editingMessage?.id === targetId) {
       setEditingMessage(null);
       setDraft("");
     }
     window.dispatchEvent(new Event("vellum:conversationschanged"));
+
+    try {
+      await api(`/messages/${targetId}?scope=${scope}`, { method: "DELETE" });
+    } catch (cause) {
+      setError((cause as ApiError).message);
+    }
+  }
+
+  async function postCallSummary(summary: string) {
+    try {
+      await api(`/conversations/${conversationId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({
+          body: summary,
+          type: "text",
+        }),
+      });
+      window.dispatchEvent(new Event("vellum:conversationschanged"));
+    } catch {
+      // Ignored
+    }
+  }
+
+  // --- Voice & Video Calling Handlers ---
+  async function startCall(type: CallType) {
+    if (blockedByMe || activeCallRef.current) return;
+    const callId = crypto.randomUUID();
+
+    callSounds.playOutgoingDialTone();
+    callStartTimeRef.current = null;
+    joinedParticipantsRef.current = new Set([viewer?.displayName || "You"]);
+
+    const manager = new WebRTCManager({
+      sendSignal: (toUserId, signalData) => {
+        sendRealtime("call.signal", {
+          conversationId,
+          toUserId,
+          signal: signalData,
+        });
+      },
+      onRemoteStream: (userId, stream) => {
+        setRemoteParticipants((current) => {
+          const exists = current.find((p) => p.userId === userId);
+          if (exists) {
+            return current.map((p) => (p.userId === userId ? { ...p, stream } : p));
+          }
+          return [
+            ...current,
+            {
+              userId,
+              displayName: conversation?.counterpart?.displayName ?? "Participant",
+              avatarUrl: conversation?.counterpart?.avatarUrl,
+              stream,
+              isMuted: false,
+              isCameraOff: false,
+              isScreenSharing: false,
+              isSpeaking: false,
+            },
+          ];
+        });
+      },
+      onSpeakingChange: (userId, isSpeaking) => {
+        setRemoteParticipants((current) =>
+          current.map((p) => (p.userId === userId ? { ...p, isSpeaking } : p))
+        );
+      },
+    });
+    webrtcManagerRef.current = manager;
+
+    try {
+      const stream = await manager.startLocalStream(type);
+      setLocalStream(stream);
+      setIsCameraOff(type === "audio");
+      setIsMuted(false);
+      setIsScreenSharing(false);
+
+      setActiveCall({
+        callId,
+        callType: type,
+        isInitiator: true,
+        isConnected: false,
+      });
+
+      sendRealtime("call.start", {
+        callId,
+        conversationId,
+        callType: type,
+      });
+    } catch (err) {
+      callSounds.stopAllCallSounds();
+      manager.destroy();
+      webrtcManagerRef.current = null;
+      setError("Unable to access camera or microphone.");
+    }
+  }
+
+  async function acceptCall(call: IncomingCall) {
+    callSounds.stopAllCallSounds();
+    setIncomingCall(null);
+    callStartTimeRef.current = Date.now();
+    joinedParticipantsRef.current = new Set([
+      viewer?.displayName || "You",
+      call.fromUser.displayName || "Participant",
+    ]);
+
+    const manager = new WebRTCManager({
+      sendSignal: (toUserId, signalData) => {
+        sendRealtime("call.signal", {
+          conversationId: call.conversationId,
+          toUserId,
+          signal: signalData,
+        });
+      },
+      onRemoteStream: (userId, stream) => {
+        setRemoteParticipants((current) => {
+          const exists = current.find((p) => p.userId === userId);
+          if (exists) {
+            return current.map((p) => (p.userId === userId ? { ...p, stream } : p));
+          }
+          return [
+            ...current,
+            {
+              userId,
+              displayName: call.fromUser.displayName,
+              avatarUrl: call.fromUser.avatarUrl,
+              stream,
+              isMuted: false,
+              isCameraOff: false,
+              isScreenSharing: false,
+              isSpeaking: false,
+            },
+          ];
+        });
+      },
+      onSpeakingChange: (userId, isSpeaking) => {
+        setRemoteParticipants((current) =>
+          current.map((p) => (p.userId === userId ? { ...p, isSpeaking } : p))
+        );
+      },
+    });
+    webrtcManagerRef.current = manager;
+
+    try {
+      const stream = await manager.startLocalStream(call.callType);
+      setLocalStream(stream);
+      setIsCameraOff(call.callType === "audio");
+      setIsMuted(false);
+      setIsScreenSharing(false);
+
+      setActiveCall({
+        callId: call.callId,
+        callType: call.callType,
+        isInitiator: false,
+        isConnected: true,
+      });
+
+      sendRealtime("call.accept", {
+        callId: call.callId,
+        conversationId: call.conversationId,
+        toUserId: call.fromUser.id,
+      });
+    } catch (err) {
+      manager.destroy();
+      webrtcManagerRef.current = null;
+      setError("Unable to access camera or microphone.");
+    }
+  }
+
+  // Auto-join incoming call if redirected from global listener
+  useEffect(() => {
+    const autoJoinId = searchParams.get("autoJoinCall");
+    const callType = (searchParams.get("callType") as CallType) || "audio";
+    const callerId = searchParams.get("callerId");
+    if (autoJoinId && callerId && !activeCallRef.current && conversation) {
+      void acceptCall({
+        callId: autoJoinId,
+        conversationId,
+        callType,
+        fromUser: {
+          id: callerId,
+          displayName: conversation.counterpart?.displayName ?? "Caller",
+          avatarUrl: conversation.counterpart?.avatarUrl,
+        },
+      });
+    }
+  }, [conversation, searchParams]);
+
+  function declineCall(call: IncomingCall) {
+    callSounds.stopAllCallSounds();
+    setIncomingCall(null);
+    sendRealtime("call.reject", {
+      callId: call.callId,
+      conversationId: call.conversationId,
+      toUserId: call.fromUser.id,
+    });
+  }
+
+  function endCall(broadcast = true) {
+    callSounds.stopAllCallSounds();
+    callSounds.playCallEndSound();
+    const currentCall = activeCallRef.current;
+
+    if (broadcast && currentCall) {
+      if (conversation?.type === "group") {
+        sendRealtime("call.leave", {
+          callId: currentCall.callId,
+          conversationId,
+          userId: viewer?.id,
+        });
+      } else {
+        sendRealtime("call.end", {
+          callId: currentCall.callId,
+          conversationId,
+        });
+      }
+    }
+
+    if (currentCall) {
+      const isGroup = conversation?.type === "group";
+      const callTypeLabel = currentCall.callType === "video" ? "Video call" : "Voice call";
+      const icon = currentCall.callType === "video" ? "📹" : "📞";
+
+      let durationStr = "00:00";
+      let connectedSeconds = 0;
+      if (callStartTimeRef.current) {
+        connectedSeconds = Math.floor((Date.now() - callStartTimeRef.current) / 1000);
+        const mins = Math.floor(connectedSeconds / 60);
+        const secs = connectedSeconds % 60;
+        durationStr = `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+      }
+
+      if (broadcast && (currentCall.isInitiator || connectedSeconds > 0)) {
+        if (isGroup) {
+          const membersList = Array.from(joinedParticipantsRef.current);
+          const membersStr = membersList.length > 0 ? ` · Joined: ${membersList.join(", ")}` : "";
+          const summary = `${icon} Group ${callTypeLabel.toLowerCase()} ended · ${durationStr}${membersStr}`;
+          void postCallSummary(summary);
+        } else {
+          if (connectedSeconds > 0) {
+            const summary = `${icon} ${callTypeLabel} ended · ${durationStr}`;
+            void postCallSummary(summary);
+          } else {
+            const summary = `${icon} Missed ${callTypeLabel.toLowerCase()}`;
+            void postCallSummary(summary);
+          }
+        }
+      }
+    }
+
+    if (webrtcManagerRef.current) {
+      webrtcManagerRef.current.destroy();
+      webrtcManagerRef.current = null;
+    }
+    callStartTimeRef.current = null;
+    joinedParticipantsRef.current.clear();
+    setLocalStream(null);
+    setRemoteParticipants([]);
+    setActiveCall(null);
+  }
+
+  function toggleCallMute() {
+    if (!webrtcManagerRef.current) return;
+    const muted = webrtcManagerRef.current.toggleMute();
+    setIsMuted(muted);
+    sendRealtime("call.media_state", {
+      conversationId,
+      isMuted: muted,
+    });
+  }
+
+  async function toggleCallCamera() {
+    if (!webrtcManagerRef.current) return;
+    const off = await webrtcManagerRef.current.toggleCamera();
+    setIsCameraOff(off);
+    sendRealtime("call.media_state", {
+      conversationId,
+      isCameraOff: off,
+    });
+  }
+
+  async function toggleCallScreenShare() {
+    if (!webrtcManagerRef.current) return;
+    const sharing = await webrtcManagerRef.current.toggleScreenShare();
+    setIsScreenSharing(sharing);
+    sendRealtime("call.media_state", {
+      conversationId,
+      isScreenSharing: sharing,
+    });
   }
 
   async function setDisappearingTimer(seconds: number) {
@@ -717,6 +1098,7 @@ export function ConversationPane() {
         onOpenMediaGallery={() => setMediaGalleryOpen(true)}
         onOpenGroupDetails={() => setGroupDetailsOpen(true)}
         onOpenProfile={() => setContactProfileOpen(true)}
+        onStartCall={startCall}
         onSetTimerOpen={setTimerOpen}
         onSetDisappearingTimer={setDisappearingTimer}
         onUpdateState={updateConversationState}
@@ -891,6 +1273,32 @@ export function ConversationPane() {
         onOpenChange={(op) => !op && setDeletingTarget(null)}
         onConfirm={confirmDeleteMessage}
       />
+
+      {/* Incoming Call Ringing Dialog */}
+      <CallRingingDialog
+        incomingCall={incomingCall}
+        onAccept={acceptCall}
+        onDecline={declineCall}
+      />
+
+      {/* Active Call Room & Video Overlay */}
+      {activeCall && (
+        <CallRoomOverlay
+          callType={activeCall.callType}
+          conversationTitle={conversationTitle(conversation)}
+          isInitiator={activeCall.isInitiator}
+          isConnected={activeCall.isConnected}
+          localStream={localStream}
+          remoteParticipants={remoteParticipants}
+          isMuted={isMuted}
+          isCameraOff={isCameraOff}
+          isScreenSharing={isScreenSharing}
+          onToggleMute={toggleCallMute}
+          onToggleCamera={toggleCallCamera}
+          onToggleScreenShare={toggleCallScreenShare}
+          onEndCall={endCall}
+        />
+      )}
 
       {/* Fullscreen Media Lightbox Viewer */}
       <LightboxViewer

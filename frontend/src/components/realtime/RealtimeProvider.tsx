@@ -4,15 +4,62 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { Toaster, toast } from "sonner";
 import { api, getAccessToken, type User, type UserSettings } from "@/lib/api";
 
-type RealtimeFrame = {
-  type: "ready" | "pong" | "error" | "message.new" | "message.updated" | "message.deleted" | "message.status" | "messages.expired" | "reaction.added" | "reaction.removed" | "typing.start" | "typing.stop" | "presence.update" | "conversation.created" | "conversation.updated" | "conversation.state" | "conversation.read" | "participant.added" | "participant.removed" | "participant.role_changed" | "settings.updated" | "user.updated";
+export type RealtimeEventType =
+  | "ready"
+  | "pong"
+  | "error"
+  | "message.new"
+  | "message.updated"
+  | "message.deleted"
+  | "message.status"
+  | "messages.expired"
+  | "reaction.added"
+  | "reaction.removed"
+  | "typing.start"
+  | "typing.stop"
+  | "presence.update"
+  | "conversation.created"
+  | "conversation.updated"
+  | "conversation.state"
+  | "conversation.read"
+  | "participant.added"
+  | "participant.removed"
+  | "participant.role_changed"
+  | "settings.updated"
+  | "user.updated"
+  | "call.start"
+  | "call.incoming"
+  | "call.accept"
+  | "call.reject"
+  | "call.busy"
+  | "call.signal"
+  | "call.media_state"
+  | "call.leave"
+  | "call.end";
+
+export type ClientEventType =
+  | "ping"
+  | "typing.start"
+  | "typing.stop"
+  | "message.delivered"
+  | "call.start"
+  | "call.accept"
+  | "call.reject"
+  | "call.busy"
+  | "call.signal"
+  | "call.media_state"
+  | "call.leave"
+  | "call.end";
+
+export type RealtimeFrame = {
+  type: RealtimeEventType;
   payload: Record<string, unknown>;
   ts: string;
 };
 
 type RealtimeContextValue = {
   status: "connecting" | "connected" | "reconnecting" | "offline";
-  send: (type: "typing.start" | "typing.stop" | "message.delivered" | "ping", payload?: Record<string, unknown>) => void;
+  send: (type: ClientEventType, payload?: Record<string, unknown>) => void;
 };
 
 const RealtimeContext = createContext<RealtimeContextValue>({ status: "offline", send: () => undefined });
@@ -85,7 +132,11 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
             const isOpen = message?.conversationId
               ? window.location.pathname === `/chats/${message.conversationId}` && document.visibilityState === "visible"
               : false;
-            if (message && !isOwnMessage && !isOpen && preferences.current) {
+            const isCallSummary = Boolean(
+              message?.type === "system" ||
+                (message?.body && (message.body.startsWith("📞") || message.body.startsWith("📹")))
+            );
+            if (message && !isOwnMessage && !isOpen && !isCallSummary && preferences.current) {
               if (preferences.current.notificationSound) playNotificationChime();
               if (preferences.current.notificationToasts) {
                 const sender = message.sender?.displayName ?? "New message";
@@ -163,5 +214,3 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 export function useRealtime() {
   return useContext(RealtimeContext);
 }
-
-export type { RealtimeFrame };

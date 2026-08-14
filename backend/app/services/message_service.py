@@ -347,27 +347,40 @@ class MessageService:
                 code=ErrorCode.DELETE_WINDOW_EXPIRED,
             )
 
-        message.deleted_for_everyone = True
-        message.deleted_at = utcnow()
+        message_id_copy = message.id
+        conversation_id_copy = message.conversation_id
+        created_at_copy = message.created_at
+
+        # Purge physical attachment files from disk
         await self.attachments.purge(message)
+
+        # Permanently delete the message row and all cascaded children from the database
+        await self.db.delete(message)
         await self.db.commit()
 
         for participant_id in await self.conversations.active_participant_ids(
-            message.conversation_id
+            conversation_id_copy
         ):
             await manager.send_to_user(
                 participant_id,
                 event(
                     EventType.MESSAGE_DELETED,
-                    conversationId=message.conversation_id,
-                    messageId=message.id,
+                    conversationId=conversation_id_copy,
+                    messageId=message_id_copy,
                     scope="everyone",
                 ),
             )
 
-        stored = await self.messages.get(message_id)
-        assert stored is not None
-        return serialize_message(stored, viewer_id=user_id)
+        # Return a minimal tombstone response (the row no longer exists in the DB).
+        return MessageRead(
+            id=message_id_copy,
+            conversation_id=conversation_id_copy,
+            sender=None,
+            type=MessageType.TEXT,
+            body=None,
+            created_at=created_at_copy,
+            is_deleted=True,
+        )
 
     # ------------------------------------------------------------------
     # Reactions

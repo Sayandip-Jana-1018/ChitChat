@@ -28,6 +28,14 @@ finally {
   Pop-Location
 }
 
+# Clean up any orphaned process on port 8000 before launching
+Get-NetTCPConnection -LocalPort 8000 -ErrorAction SilentlyContinue | ForEach-Object {
+  if ($_.OwningProcess -gt 0) {
+    Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+  }
+}
+Start-Sleep -Milliseconds 300
+
 # The API stays on its documented localhost port; Next reads that from frontend/.env.local.
 $api = Start-Process -FilePath $python -ArgumentList '-m', 'uvicorn', 'app.main:app', '--port', '8000' -WorkingDirectory $backendDirectory -PassThru -NoNewWindow
 

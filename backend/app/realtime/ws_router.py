@@ -38,12 +38,21 @@ CLIENT_EVENTS = {
     EventType.TYPING_START,
     EventType.TYPING_STOP,
     EventType.MESSAGE_DELIVERED,
+    EventType.CALL_START,
+    EventType.CALL_ACCEPT,
+    EventType.CALL_REJECT,
+    EventType.CALL_BUSY,
+    EventType.CALL_SIGNAL,
+    EventType.CALL_MEDIA_STATE,
+    EventType.CALL_END,
 }
 
 
 async def _handle_client_frame(
     frame: dict, *, connection: Connection, db: AsyncSession
 ) -> None:
+    from app.repositories.conversation_repo import ConversationRepository
+    from app.repositories.user_repo import UserRepository
     from app.services.message_service import MessageService
 
     raw_type = frame.get("type")
@@ -85,6 +94,60 @@ async def _handle_client_frame(
                 message_ids=[mid for mid in message_ids if isinstance(mid, str)],
                 user_id=connection.user_id,
             )
+        return
+
+    # Call signaling event routing
+    if event_type in (
+        EventType.CALL_START,
+        EventType.CALL_ACCEPT,
+        EventType.CALL_REJECT,
+        EventType.CALL_BUSY,
+        EventType.CALL_SIGNAL,
+        EventType.CALL_MEDIA_STATE,
+        EventType.CALL_LEAVE,
+        EventType.CALL_END,
+    ):
+        conversation_id = payload.get("conversationId") or payload.get("conversation_id")
+        to_user_id = payload.get("toUserId") or payload.get("to_user_id")
+        
+        # Caller info
+        caller = await UserRepository(db).get(connection.user_id)
+        caller_data = {
+            "id": caller.id,
+            "displayName": caller.display_name,
+            "username": caller.username,
+            "avatarUrl": caller.avatar_url,
+        } if caller else {"id": connection.user_id, "displayName": "Caller"}
+
+        # If directed to a single user
+        if isinstance(to_user_id, str):
+            await manager.send_to_user(
+                to_user_id,
+                event(
+                    event_type,
+                    fromUserId=connection.user_id,
+                    fromUser=caller_data,
+                    **payload,
+                ),
+            )
+            return
+
+        # If broadcast to a conversation room
+        if isinstance(conversation_id, str):
+            participant_ids = await ConversationRepository(db).active_participant_ids(conversation_id)
+            for pid in participant_ids:
+                if pid != connection.user_id:
+                    await manager.send_to_user(
+                        pid,
+                        event(
+                            event_type,
+                            fromUserId=connection.user_id,
+                            fromUser=caller_data,
+                            **payload,
+                        ),
+                    )
+            return
+
 
 
 @router.websocket("/ws")

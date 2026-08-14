@@ -148,10 +148,8 @@ def last_message_preview(message: Message | None) -> str:
     Non-text messages get a labelled icon rather than an empty string, matching
     Signal's behaviour, so a photo-only conversation does not look broken.
     """
-    if message is None:
+    if message is None or message.deleted_for_everyone:
         return ""
-    if message.deleted_for_everyone:
-        return "This message was deleted"
     if message.type is MessageType.SYSTEM:
         return message.body or "Updated the group"
     if message.type is MessageType.IMAGE:

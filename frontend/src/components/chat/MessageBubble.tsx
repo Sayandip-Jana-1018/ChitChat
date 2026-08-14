@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
 import { useState } from "react";
-import { Check, CheckCheck, FileText } from "lucide-react";
+import { Check, CheckCheck, FileText, Phone, PhoneMissed, Video, Info } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
 import { MessageTools } from "./MessageTools";
@@ -45,6 +45,52 @@ export function MessageBubble({
   onOpenMedia,
 }: Props) {
   const [isMobileActive, setIsMobileActive] = useState(false);
+
+  // If deleted, suppress completely
+  if (message.isDeleted) {
+    return null;
+  }
+
+  // System and Call Log Summary Pills
+  if (
+    message.type === "system" ||
+    (message.body && (message.body.startsWith("📞") || message.body.startsWith("📹")))
+  ) {
+    const isVideo = message.body?.includes("📹") || message.body?.toLowerCase().includes("video");
+    const isMissed = message.body?.toLowerCase().includes("missed");
+    const cleanText = message.body
+      ? message.body.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, "").trim()
+      : "Call ended";
+
+    return (
+      <div id={`msg-${message.id}`} className="my-3 flex justify-center w-full select-none">
+        <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] backdrop-blur-xl px-4 py-1.5 text-xs text-muted-fg shadow-sm transition-all hover:bg-white/[0.08] hover:border-white/20">
+          <span
+            className={`flex h-5 w-5 items-center justify-center rounded-full ${
+              isMissed
+                ? "bg-rose-500/15 text-rose-400"
+                : isVideo
+                ? "bg-purple-500/15 text-purple-400"
+                : "bg-emerald-500/15 text-emerald-400"
+            }`}
+          >
+            {isVideo ? (
+              <Video className="h-3 w-3" />
+            ) : isMissed ? (
+              <PhoneMissed className="h-3 w-3" />
+            ) : (
+              <Phone className="h-3 w-3" />
+            )}
+          </span>
+          <span className="font-medium text-foreground/90">{cleanText}</span>
+          <span className="text-[10px] text-muted-fg/70 font-mono">
+            {new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const mine = message.sender?.id === viewerId;
   const sticker = message.body && ALL_STICKER_GLYPHS.has(message.body) ? message.body : null;
   const isGif = Boolean(
@@ -99,7 +145,7 @@ export function MessageBubble({
           >
             <p className="font-bold">{message.replyTo.senderDisplayName ?? "Message"}</p>
             <p className="mt-0.5 line-clamp-1">
-              {message.replyTo.isDeleted ? "This message was deleted." : message.replyTo.body}
+              {message.replyTo.isDeleted ? "Original message removed" : message.replyTo.body}
             </p>
           </div>
         )}
@@ -137,7 +183,7 @@ export function MessageBubble({
             </span>
           </button>
         ) : (
-          <p className="whitespace-pre-wrap leading-6">{message.isDeleted ? "This message was deleted." : message.body}</p>
+          <p className="whitespace-pre-wrap leading-6">{message.body}</p>
         )}
 
         {/* Attachments */}

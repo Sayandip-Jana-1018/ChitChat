@@ -30,12 +30,12 @@ function conversationPath(conversation: Conversation) {
 
 function conversationPreview(conversation: Conversation) {
   const message = conversation.lastMessage;
-  if (!message) return "No messages yet";
-  if (message.isDeleted) return "This message was deleted";
+  if (!message || message.isDeleted) return "No messages yet";
   if (message.body?.trim()) return message.body;
   if (message.type === "voice") return "Voice message";
   if (message.type === "image") return "Photo";
   if (message.type === "file") return message.attachments?.[0]?.originalFilename ?? "Document";
+  if (message.type === "system") return message.body || "Updated conversation";
   return "Message";
 }
 

@@ -10,10 +10,12 @@ import {
   Check,
   Info,
   MoreHorizontal,
+  Phone,
   Pin,
   Search,
   TimerReset,
   UsersRound,
+  Video,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -39,6 +41,7 @@ type Props = {
   onOpenMediaGallery: () => void;
   onOpenGroupDetails: () => void;
   onOpenProfile?: () => void;
+  onStartCall?: (type: "audio" | "video") => void;
   onSetTimerOpen: (open: boolean) => void;
   onSetDisappearingTimer: (seconds: number) => void;
   onUpdateState: (payload: Partial<Pick<Conversation, "isPinned" | "isMuted" | "isArchived">>, label: string) => void;
@@ -56,6 +59,7 @@ export function ConversationHeader({
   onOpenMediaGallery,
   onOpenGroupDetails,
   onOpenProfile,
+  onStartCall,
   onSetTimerOpen,
   onSetDisappearingTimer,
   onUpdateState,
@@ -123,8 +127,30 @@ export function ConversationHeader({
         </button>
       </div>
 
-      {/* Right side: Actions + Search + Theme Toggle */}
+      {/* Right side: Voice Call + Video Call + Search + Actions */}
       <div className="flex items-center gap-1 sm:gap-2">
+        {/* Voice Call Button */}
+        <button
+          type="button"
+          onClick={() => onStartCall?.("audio")}
+          aria-label="Start voice call"
+          title="Voice call"
+          className="grid size-8 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95 sm:size-9"
+        >
+          <Phone size={15} />
+        </button>
+
+        {/* Video Call Button */}
+        <button
+          type="button"
+          onClick={() => onStartCall?.("video")}
+          aria-label="Start video call"
+          title="Video call"
+          className="grid size-8 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95 sm:size-9"
+        >
+          <Video size={15} />
+        </button>
+
         {/* Search in chat toggle */}
         <button
           type="button"

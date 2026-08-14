@@ -78,6 +78,11 @@ def visible_messages_for(
     if conversation_id is not None:
         conditions.append(Message.conversation_id == conversation_id)
     if not include_tombstones:
-        conditions.append(Message.deleted_for_everyone.is_(False))
+        conditions.append(
+            or_(
+                Message.deleted_for_everyone == False,
+                Message.deleted_for_everyone.is_(None),
+            )
+        )
 
     return select(Message).where(*conditions)

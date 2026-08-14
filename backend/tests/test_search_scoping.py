@@ -172,7 +172,7 @@ class TestVisibilityIsConsistentAcrossReadPaths:
     async def test_tombstoned_message_shows_in_thread_but_not_in_search(
         self, client: httpx.AsyncClient
     ) -> None:
-        """The thread needs the tombstone to render "This message was deleted"."""
+        """Deleted message is completely removed from thread and search."""
         alice = await make_actor(client, "alice")
         bob = await make_actor(client, "bob")
         conversation_id = await open_direct(alice, bob)
@@ -181,8 +181,5 @@ class TestVisibilityIsConsistentAcrossReadPaths:
         await alice.delete(f"/api/v1/messages/{message['id']}", params={"scope": "everyone"})
 
         page = await thread(bob, conversation_id)
-        tombstone = next(m for m in page["items"] if m["id"] == message["id"])
-        assert tombstone["isDeleted"] is True
-        assert tombstone["body"] is None  # content is genuinely gone
-
+        assert not any(m["id"] == message["id"] for m in page["items"])
         assert (await search(bob, "wrong chat"))["messages"] == []
