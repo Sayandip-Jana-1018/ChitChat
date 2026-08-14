@@ -92,8 +92,12 @@ graph TB
     end
 
     subgraph Storage ["Persistence & Object Tier"]
-        DB[(SQLAlchemy Async ORM / SQLite / Postgres)]
+        DB[("SQLAlchemy Async ORM / SQLite / Postgres")]
         Uploads[("Disk Storage /uploads (Avatars, Audio, Attachments)")]
+    end
+
+    subgraph RemotePeer ["Remote Peer"]
+        PeerRTC["Remote WebRTC Client"]
     end
 
     UI --> State
@@ -101,7 +105,7 @@ graph TB
     State --> RTC
     WSC --> Ingress
     UI --> Ingress
-    RTC <..>|"Peer-to-Peer Media Streams (SRTP)"| RTC
+    RTC -.->|"P2P Encrypted Media Stream (SRTP)"| PeerRTC
 
     Ingress -->|"HTTP /api/v1"| API
     Ingress -->|"WebSocket /ws"| WS
@@ -177,7 +181,8 @@ sequenceDiagram
     end
 
     Note over Caller,Callee: Direct P2P Encrypted Audio/Video Stream Established (SRTP)
-    Caller<-->>Callee: Direct Media Exchange (P2P Mesh)
+    Caller->>Callee: Direct Media Stream (SRTP)
+    Callee->>Caller: Direct Media Stream (SRTP)
 
     Caller->>WS: Send: call.hangup {conversationId}
     WS->>Callee: Relay: call.ended
@@ -191,17 +196,17 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Draft: User Types / Records
-    Draft --> OptimisticQueued: Send Pressed
-    OptimisticQueued --> Dispatched: WebSocket Frame Sent
-    Dispatched --> Persisted: Server Commits DB Transaction
-    Persisted --> Delivered: Recipient Online / Notified
-    Delivered --> Read: Recipient Opens Chat Pane
+    [*] --> Draft: User Types or Records
+    Draft --> OptimisticQueued: Send Clicked
+    OptimisticQueued --> Dispatched: WebSocket Frame Dispatched
+    Dispatched --> Persisted: Server Commits Transaction
+    Persisted --> Delivered: Recipient Online
+    Delivered --> Read: Recipient Opens Chat
     
     state Persisted {
         [*] --> ActiveTimer
-        ActiveTimer --> SweeperQueue: Disappearing TTL Set (e.g. 30s)
-        SweeperQueue --> SoftDeleted: Sweeper Background Worker Fires (expiresAt <= now())
+        ActiveTimer --> SweeperQueue: Disappearing TTL Set
+        SweeperQueue --> SoftDeleted: Sweeper Daemon Fires
         SoftDeleted --> Purged: Hard Deleted for Everyone
     }
 ```
@@ -212,16 +217,16 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-    A[Admin User] -->|POST /conversations/:id/invites| B(Generate Cryptographic Token)
+    A[Admin User] -->|POST /conversations/:id/invites| B[Generate Cryptographic Token]
     B --> C[Set Expiry: 7 Days & Max Uses: 100]
     C --> D[Shareable Link: /join/:token]
     
     E[New Member] -->|Navigates to /join/:token| F{Token Validation}
-    F -->|Invalid or Expired| G[Display Error / Revoked Banner]
-    F -->|Valid & Active| H[Verify Viewer Auth]
+    F -->|Invalid or Expired| G[Display Error Banner]
+    F -->|Valid & Active| H{Verify Viewer Auth}
     H -->|Not Logged In| I[Redirect to /welcome with Return URL]
     H -->|Authenticated| J[Add Participant to Group]
-    J --> K[Broadcast Realtime: conversation.member_joined]
+    J --> K[Broadcast: conversation.member_joined]
     J --> L[Redirect to /chats/:id]
 ```
 
