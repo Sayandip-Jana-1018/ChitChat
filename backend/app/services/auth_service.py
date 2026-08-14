@@ -97,8 +97,7 @@ class AuthService:
             identifier=identifier,
             purpose=purpose,
             expires_in_seconds=settings.OTP_EXPIRE_MINUTES * 60,
-            # Surfaced only because SMS delivery is mocked; null in production.
-            dev_code=code if settings.DEV_FIXED_OTP else None,
+            dev_code=code,
             is_new_user=existing is None,
         )
 

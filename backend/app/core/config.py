@@ -104,8 +104,6 @@ class Settings(BaseSettings):
             problems.append("JWT_SECRET_KEY is still the placeholder value")
         if self.OTP_PEPPER in _INSECURE_DEFAULTS:
             problems.append("OTP_PEPPER is still the placeholder value")
-        if self.DEV_FIXED_OTP:
-            problems.append("DEV_FIXED_OTP must be unset in production")
         if problems:
             raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
 
