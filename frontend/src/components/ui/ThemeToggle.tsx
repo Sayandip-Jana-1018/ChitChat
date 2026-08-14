@@ -88,6 +88,96 @@ export function ThemeToggle() {
   return <div ref={popoverRef} className="relative z-[120] flex items-center gap-1 sm:gap-1 pointer-events-auto">
     <button type="button" onClick={() => setOpen((value) => !value)} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Choose theme colour" aria-expanded={open}><Palette size={17} /></button>
     <button type="button" onClick={toggleTheme} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Toggle theme">{resolvedMode === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
-    {open && <div className="theme-popover absolute right-[-12px] top-[calc(100%+16px)] z-[200] w-[min(calc(100vw-1.5rem),22rem)] overflow-hidden p-5 text-center sm:right-[-24px]"><div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--accent)_10%,transparent),transparent_48%)]" /><div className="relative"><div className="mb-5"><button type="button" onClick={() => setOpen(false)} className="absolute right-0 top-0 grid size-8 touch-manipulation place-items-center rounded-lg text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground" aria-label="Close colour picker"><X size={16} /></button><span className="mx-auto grid size-10 place-items-center rounded-2xl border border-border bg-[var(--surface-strong)] text-accent shadow-[0_10px_24px_color-mix(in_oklch,var(--accent)_18%,transparent)]"><Palette size={18} /></span><p className="mt-3 text-base font-black tracking-tight">Colour atmosphere</p><p className="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-muted-fg">One hue shapes every surface, glow, and molten highlight.</p></div><div className="grid grid-cols-4 gap-2.5">{themePresets.map((preset) => <button key={preset.name} type="button" onClick={() => setColor(preset.color)} aria-label={`${preset.name} theme`} className="theme-swatch group relative grid aspect-square touch-manipulation place-items-center transition duration-200 hover:-translate-y-0.5 hover:scale-105 active:scale-95"><span className="size-8 rounded-xl shadow-[0_8px_18px_color-mix(in_oklch,var(--foreground)_20%,transparent)]" style={{ background: preset.color }} />{accent === preset.color && <span className="absolute inset-0 grid place-items-center rounded-2xl bg-[color-mix(in_oklch,var(--foreground)_18%,transparent)] text-[var(--accent-fg)]"><Check size={16} /></span>}</button>)}</div><div className="theme-custom mt-5 p-3 text-left"><div className="flex items-center gap-3"><span className="size-9 rounded-xl border border-border shadow-sm" style={{ background: accent }} /><span className="flex-1"><span className="block text-sm font-bold">Custom colour</span><code className="mt-0.5 block text-xs font-normal text-muted-fg">{accent}</code></span></div><div className="mt-4 space-y-3"><label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">Hue<input type="range" min="0" max="360" value={custom.hue} onChange={(event) => setChannel("hue", Number(event.target.value))} className="vellum-range mt-1.5 w-full" /></label><label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">Saturation<input type="range" min="0" max="1" step="0.01" value={custom.saturation} onChange={(event) => setChannel("saturation", Number(event.target.value))} className="vellum-range mt-1.5 w-full" /></label><label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">Light<input type="range" min="0.18" max="0.82" step="0.01" value={custom.lightness} onChange={(event) => setChannel("lightness", Number(event.target.value))} className="vellum-range mt-1.5 w-full" /></label></div></div></div></div>}
+    {open && (
+      <div className="theme-popover absolute right-0 top-[calc(100%+12px)] z-[200] w-[min(calc(100vw-2rem),22rem)] overflow-hidden p-5 text-center shadow-[0_32px_80px_var(--glass-shadow)] animate-in fade-in zoom-in-95 font-sans">
+        <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--accent)_10%,transparent),transparent_48%)]" />
+        <div className="relative">
+          <div className="mb-5">
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              className="absolute right-0 top-0 grid size-8 touch-manipulation place-items-center rounded-lg text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground"
+              aria-label="Close colour picker"
+            >
+              <X size={16} />
+            </button>
+            <span className="mx-auto grid size-10 place-items-center rounded-2xl border border-border bg-[var(--surface-strong)] text-accent shadow-[0_10px_24px_color-mix(in_oklch,var(--accent)_18%,transparent)]">
+              <Palette size={18} />
+            </span>
+            <p className="mt-3 text-base font-black tracking-tight">Colour atmosphere</p>
+            <p className="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-muted-fg">
+              One hue shapes every surface, glow, and molten highlight.
+            </p>
+          </div>
+          <div className="grid grid-cols-4 gap-2.5">
+            {themePresets.map((preset) => (
+              <button
+                key={preset.name}
+                type="button"
+                onClick={() => setColor(preset.color)}
+                aria-label={`${preset.name} theme`}
+                className="theme-swatch group relative grid aspect-square touch-manipulation place-items-center transition duration-200 hover:-translate-y-0.5 hover:scale-105 active:scale-95"
+              >
+                <span
+                  className="size-8 rounded-xl shadow-[0_8px_18px_color-mix(in_oklch,var(--foreground)_20%,transparent)]"
+                  style={{ background: preset.color }}
+                />
+                {accent === preset.color && (
+                  <span className="absolute inset-0 grid place-items-center rounded-2xl bg-[color-mix(in_oklch,var(--foreground)_18%,transparent)] text-[var(--accent-fg)]">
+                    <Check size={16} />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          <div className="theme-custom mt-5 p-3 text-left">
+            <div className="flex items-center gap-3">
+              <span className="size-9 rounded-xl border border-border shadow-sm" style={{ background: accent }} />
+              <span className="flex-1">
+                <span className="block text-sm font-bold">Custom colour</span>
+                <code className="mt-0.5 block text-xs font-normal text-muted-fg">{accent}</code>
+              </span>
+            </div>
+            <div className="mt-4 space-y-3">
+              <label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">
+                Hue
+                <input
+                  type="range"
+                  min="0"
+                  max="360"
+                  value={custom.hue}
+                  onChange={(event) => setChannel("hue", Number(event.target.value))}
+                  className="vellum-range mt-1.5 w-full"
+                />
+              </label>
+              <label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">
+                Saturation
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={custom.saturation}
+                  onChange={(event) => setChannel("saturation", Number(event.target.value))}
+                  className="vellum-range mt-1.5 w-full"
+                />
+              </label>
+              <label className="block text-[11px] font-semibold uppercase tracking-[.12em] text-muted-fg">
+                Light
+                <input
+                  type="range"
+                  min="0.18"
+                  max="0.82"
+                  step="0.01"
+                  value={custom.lightness}
+                  onChange={(event) => setChannel("lightness", Number(event.target.value))}
+                  className="vellum-range mt-1.5 w-full"
+                />
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    )}
   </div>;
 }

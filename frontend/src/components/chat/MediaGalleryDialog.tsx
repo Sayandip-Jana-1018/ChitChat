@@ -157,27 +157,27 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
     <>
       <Dialog.Root open={open} onOpenChange={onOpenChange}>
         <Dialog.Portal>
-          <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/45 backdrop-blur-md animate-in fade-in" />
-          <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 outline-none animate-in zoom-in-95">
-            <div className="relative flex max-h-[min(48rem,calc(100dvh-2.5rem))] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_70%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-6 shadow-[0_32px_100px_var(--glass-shadow)] backdrop-blur-3xl sm:p-8">
-              
-              {/* Clean Top-Right Close Button */}
-              <Dialog.Close
-                aria-label="Close media gallery"
-                className="absolute right-6 top-6 z-20 grid size-9 place-items-center rounded-full border border-border/60 bg-[var(--surface)] text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground active:scale-95"
-              >
-                <X size={17} />
-              </Dialog.Close>
+          <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-md animate-in fade-in" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] flex max-h-[calc(100dvh-2.5rem)] w-[min(calc(100vw-1.5rem),42rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[2.5rem] border border-[color-mix(in_oklch,var(--border)_85%,white)] bg-[var(--surface-strong)] shadow-[0_32px_100px_var(--glass-shadow)] backdrop-blur-3xl outline-none animate-in zoom-in-95 font-sans">
+            
+            {/* Clean Top-Right Close Button */}
+            <Dialog.Close
+              aria-label="Close media gallery"
+              className="absolute right-5 top-5 z-20 grid size-9 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95"
+            >
+              <X size={18} />
+            </Dialog.Close>
 
-              {/* Modal Header - Center Aligned */}
-              <div className="mx-auto mb-6 max-w-md text-center">
-                <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
+            <div className="flex flex-col h-full overflow-hidden p-5 sm:p-7">
+              {/* Modal Header */}
+              <div className="mx-auto mb-5 max-w-md text-center">
+                <div className="mx-auto mb-2.5 grid size-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
                   <ImageIcon size={22} />
                 </div>
-                <p className="text-[11px] font-extrabold uppercase tracking-widest text-accent">
+                <p className="text-[10.5px] font-extrabold uppercase tracking-widest text-accent">
                   Media & Shared Files
                 </p>
-                <Dialog.Title className="mt-1 text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+                <Dialog.Title className="mt-0.5 text-2xl font-black tracking-tight text-foreground sm:text-3xl">
                   {title}
                 </Dialog.Title>
                 <Dialog.Description className="mt-1 text-xs text-muted-fg">
@@ -185,56 +185,99 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
                 </Dialog.Description>
               </div>
 
-              {/* Segmented Navigation Tabs - Center Aligned */}
-              <div className="mx-auto grid w-full max-w-xl grid-cols-4 gap-1.5 rounded-2xl border border-border/70 bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1.5 shadow-inner">
+              {/* Segmented Navigation Tabs - Ultra-Responsive Pill Grid */}
+              <div className="grid grid-cols-4 gap-1 rounded-2xl border border-border/70 bg-[var(--surface)] p-1 shadow-inner">
                 <button
                   type="button"
                   onClick={() => setActiveTab("media")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition duration-150 ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl py-2 px-1 text-center transition duration-200 active:scale-95 ${
                     activeTab === "media"
-                      ? "bg-accent text-accent-fg shadow-[0_4px_12px_color-mix(in_oklch,var(--accent)_28%,transparent)]"
-                      : "text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
+                      ? "bg-accent text-accent-fg shadow-[0_4px_14px_color-mix(in_oklch,var(--accent)_30%,transparent)] font-bold"
+                      : "text-muted-fg hover:bg-[var(--surface-strong)] hover:text-foreground font-medium"
                   }`}
                 >
-                  <ImageIcon size={15} /> Media ({mediaList.length})
+                  <ImageIcon size={15} className="shrink-0" />
+                  <span className="truncate text-xs">Media</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                      activeTab === "media"
+                        ? "bg-black/20 text-accent-fg"
+                        : "bg-[var(--surface-strong)] text-muted-fg"
+                    }`}
+                  >
+                    {mediaList.length}
+                  </span>
                 </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("docs")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition duration-150 ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl py-2 px-1 text-center transition duration-200 active:scale-95 ${
                     activeTab === "docs"
-                      ? "bg-accent text-accent-fg shadow-[0_4px_12px_color-mix(in_oklch,var(--accent)_28%,transparent)]"
-                      : "text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
+                      ? "bg-accent text-accent-fg shadow-[0_4px_14px_color-mix(in_oklch,var(--accent)_30%,transparent)] font-bold"
+                      : "text-muted-fg hover:bg-[var(--surface-strong)] hover:text-foreground font-medium"
                   }`}
                 >
-                  <FileText size={15} /> Docs ({docsList.length})
+                  <FileText size={15} className="shrink-0" />
+                  <span className="truncate text-xs">Docs</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                      activeTab === "docs"
+                        ? "bg-black/20 text-accent-fg"
+                        : "bg-[var(--surface-strong)] text-muted-fg"
+                    }`}
+                  >
+                    {docsList.length}
+                  </span>
                 </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("links")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition duration-150 ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl py-2 px-1 text-center transition duration-200 active:scale-95 ${
                     activeTab === "links"
-                      ? "bg-accent text-accent-fg shadow-[0_4px_12px_color-mix(in_oklch,var(--accent)_28%,transparent)]"
-                      : "text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
+                      ? "bg-accent text-accent-fg shadow-[0_4px_14px_color-mix(in_oklch,var(--accent)_30%,transparent)] font-bold"
+                      : "text-muted-fg hover:bg-[var(--surface-strong)] hover:text-foreground font-medium"
                   }`}
                 >
-                  <Link2 size={15} /> Links ({linksList.length})
+                  <Link2 size={15} className="shrink-0" />
+                  <span className="truncate text-xs">Links</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                      activeTab === "links"
+                        ? "bg-black/20 text-accent-fg"
+                        : "bg-[var(--surface-strong)] text-muted-fg"
+                    }`}
+                  >
+                    {linksList.length}
+                  </span>
                 </button>
+
                 <button
                   type="button"
                   onClick={() => setActiveTab("audio")}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition duration-150 ${
+                  className={`flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-1.5 rounded-xl py-2 px-1 text-center transition duration-200 active:scale-95 ${
                     activeTab === "audio"
-                      ? "bg-accent text-accent-fg shadow-[0_4px_12px_color-mix(in_oklch,var(--accent)_28%,transparent)]"
-                      : "text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
+                      ? "bg-accent text-accent-fg shadow-[0_4px_14px_color-mix(in_oklch,var(--accent)_30%,transparent)] font-bold"
+                      : "text-muted-fg hover:bg-[var(--surface-strong)] hover:text-foreground font-medium"
                   }`}
                 >
-                  <Music size={15} /> Audio ({audioList.length})
+                  <Music size={15} className="shrink-0" />
+                  <span className="truncate text-xs">Audio</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] font-black ${
+                      activeTab === "audio"
+                        ? "bg-black/20 text-accent-fg"
+                        : "bg-[var(--surface-strong)] text-muted-fg"
+                    }`}
+                  >
+                    {audioList.length}
+                  </span>
                 </button>
               </div>
 
               {/* Tab Content Area */}
-              <div className="silent-scroll mt-5 min-h-[18rem] flex-1 overflow-y-auto pr-1">
+              <div className="silent-scroll mt-4 min-h-[16rem] flex-1 overflow-y-auto pr-0.5 overscroll-contain">
                 {activeTab === "media" &&
                   (mediaList.length === 0 ? (
                     <div className="flex min-h-[18rem] flex-col items-center justify-center text-center text-xs text-muted-fg">

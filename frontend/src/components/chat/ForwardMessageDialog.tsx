@@ -65,24 +65,28 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[250] bg-black/65 backdrop-blur-md animate-in fade-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[260] flex max-h-[85vh] w-[min(calc(100vw-2rem),28rem)] flex-col -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-[color-mix(in_oklch,var(--border)_80%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_96%,transparent)] p-5 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl animate-in zoom-in-95">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2.5">
-              <div className="grid size-9 place-items-center rounded-xl bg-accent/20 text-accent">
-                <Forward size={18} />
-              </div>
-              <Dialog.Title className="text-base font-black tracking-tight text-foreground">
-                Forward Message
-              </Dialog.Title>
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[260] flex max-h-[85vh] w-[min(calc(100vw-2rem),28rem)] flex-col -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-[color-mix(in_oklch,var(--border)_80%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_96%,transparent)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl animate-in zoom-in-95">
+          <Dialog.Close asChild>
+            <button
+              type="button"
+              className="absolute top-5 right-5 grid size-8 place-items-center rounded-xl text-muted-fg hover:bg-[var(--surface)] hover:text-foreground transition"
+              aria-label="Close dialog"
+            >
+              <X size={16} />
+            </button>
+          </Dialog.Close>
+
+          {/* Centered Header */}
+          <div className="flex flex-col items-center text-center mb-4 pt-1">
+            <div className="grid size-11 place-items-center rounded-2xl bg-accent/20 text-accent mb-2.5 shadow-inner">
+              <Forward size={22} />
             </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-8 place-items-center rounded-xl text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
-              >
-                <X size={16} />
-              </button>
-            </Dialog.Close>
+            <Dialog.Title className="text-lg font-black tracking-tight text-foreground">
+              Forward Message
+            </Dialog.Title>
+            <Dialog.Description className="text-xs text-muted-fg mt-0.5">
+              Select one or more chats to send this message.
+            </Dialog.Description>
           </div>
 
           {/* Search box */}

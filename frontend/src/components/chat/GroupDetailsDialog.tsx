@@ -2,7 +2,7 @@
 
 import * as Dialog from "@radix-ui/react-dialog";
 import { Camera, Check, Copy, Crown, Link2, LoaderCircle, LogOut, Search, Shield, Trash2, UserPlus, UsersRound, X } from "lucide-react";
-import { type ChangeEvent, useEffect, useState } from "react";
+import { type ChangeEvent, useEffect, useMemo, useState } from "react";
 import { api, type ApiError, type Conversation, type GroupInvite, type User } from "@/lib/api";
 import { Avatar } from "@/components/ui/Avatar";
 
@@ -25,7 +25,10 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
   const [copiedInviteId, setCopiedInviteId] = useState<string | null>(null);
 
   const isAdmin = conversation.myRole === "admin";
-  const activeMembers = (conversation.participants ?? []).filter((member) => !member.leftAt);
+  const activeMembers = useMemo(
+    () => (conversation.participants ?? []).filter((member) => !member.leftAt),
+    [conversation.participants]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -36,11 +39,11 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
     if (conversation.myRole === "admin") {
       void api<GroupInvite[]>(`/conversations/${conversation.id}/invites`).then(setInvites).catch((cause) => setError((cause as ApiError).message));
     }
-  }, [conversation.title, open]);
+  }, [conversation.id, conversation.myRole, conversation.title, open]);
 
   useEffect(() => {
     if (!open || !isAdmin || peopleQuery.trim().length === 0) {
-      setResults([]);
+      setResults((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const controller = new AbortController();
@@ -145,36 +148,254 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
     finally { setBusy(null); }
   }
 
-  return <Dialog.Root open={open} onOpenChange={onOpenChange}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="fixed inset-0 z-[300] bg-[color-mix(in_oklch,var(--background)_42%,transparent)] backdrop-blur-md" />
-      <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 outline-none">
-        <div className="glass-panel max-h-[min(46rem,calc(100dvh-2rem))] overflow-y-auto bg-[var(--elev-3)] px-5 py-6 shadow-[0_32px_100px_var(--glass-shadow)] sm:px-8 sm:py-8">
-          <Dialog.Close aria-label="Close group details" className="absolute right-4 top-4 grid size-10 place-items-center rounded-xl text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground"><X size={19} /></Dialog.Close>
-          <div className="mx-auto grid max-w-lg place-items-center text-center">
-            <span className="grid size-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_24%,transparent)]"><UsersRound size={24} /></span>
-            <Dialog.Title className="mt-5 text-3xl font-black tracking-[-.045em]">Group details</Dialog.Title>
-            <Dialog.Description className="mt-2 text-sm leading-6 text-muted-fg">A shared space, with membership and roles enforced by ChitChat's backend.</Dialog.Description>
-          </div>
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-md animate-in fade-in" />
+        <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] flex max-h-[calc(100dvh-2.5rem)] w-[min(calc(100vw-2rem),40rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[2.5rem] border border-[color-mix(in_oklch,var(--border)_85%,white)] bg-[var(--surface-strong)] shadow-[0_32px_100px_var(--glass-shadow)] backdrop-blur-3xl outline-none animate-in zoom-in-95">
+          <Dialog.Close
+            aria-label="Close group details"
+            className="absolute right-4 top-4 z-20 grid size-10 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95"
+          >
+            <X size={19} />
+          </Dialog.Close>
 
-          <section className="mt-7 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)] p-4 sm:p-5">
-            <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
-              <Avatar size="xl" src={conversation.avatarUrl} initials={conversation.title ?? "Group"} />
-              <div className="min-w-0 flex-1"><p className="font-black">{conversation.title}</p><p className="mt-1 text-sm text-muted-fg">{activeMembers.length} member{activeMembers.length === 1 ? "" : "s"} · {isAdmin ? "You are an admin" : "Member"}</p></div>
-              {isAdmin && <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border px-4 text-sm font-bold transition hover:border-accent hover:text-accent"><Camera size={16} />{busy === "avatar" ? "Saving…" : "Change photo"}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif" onChange={uploadAvatar} className="hidden" /></label>}
+          <div className="silent-scroll flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8 sm:py-8">
+            <div className="mx-auto grid max-w-lg place-items-center text-center">
+              <span className="grid size-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
+                <UsersRound size={24} />
+              </span>
+              <Dialog.Title className="mt-5 text-3xl font-black tracking-[-.045em]">
+                Group details
+              </Dialog.Title>
+              <Dialog.Description className="mt-2 text-sm leading-6 text-muted-fg">
+                A shared space, with membership and roles enforced by ChitChat's backend.
+              </Dialog.Description>
             </div>
-            {isAdmin && <div className="mt-5 flex gap-2"><input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={80} className="vellum-field h-11 min-w-0 flex-1 rounded-xl px-3 text-sm font-semibold outline-none" /><button type="button" disabled={!title.trim() || title.trim() === conversation.title || busy === "title"} onClick={() => void updateConversation({ title: title.trim() }, "title")} className="rounded-xl bg-accent px-4 text-sm font-bold text-accent-fg transition hover:bg-[var(--accent-strong)] disabled:opacity-45">{busy === "title" ? <LoaderCircle className="animate-spin" size={17} /> : "Save name"}</button></div>}
-          </section>
 
-          {isAdmin && <section className="mt-5 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_48%,transparent)] p-4 sm:p-5"><p className="font-black">Add members</p><label className="relative mt-3 block"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-fg" size={16} /><input value={peopleQuery} onChange={(event) => setPeopleQuery(event.target.value)} placeholder="Name, @username, or +phone number" className="vellum-field h-11 w-full rounded-xl pl-10 pr-3 text-sm outline-none" /></label>{results.length > 0 && <div className="mt-3 space-y-2">{results.map((person) => <button key={person.id} type="button" onClick={() => void addMember(person)} disabled={busy === person.id} className="flex w-full items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_74%,transparent)] p-2.5 text-left transition hover:border-accent"><Avatar size="sm" src={person.avatarUrl} initials={person.displayName} /><span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold">{person.displayName}</span><span className="block truncate text-xs text-muted-fg">{person.username ? `@${person.username}` : "ChitChat member"}</span></span><UserPlus size={17} className="text-accent" /></button>)}</div>}</section>}
+            <section className="mt-7 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)] p-4 sm:p-5">
+              <div className="flex flex-col items-center gap-4 text-center sm:flex-row sm:text-left">
+                <Avatar size="xl" src={conversation.avatarUrl} initials={conversation.title ?? "Group"} />
+                <div className="min-w-0 flex-1">
+                  <p className="font-black">{conversation.title}</p>
+                  <p className="mt-1 text-sm text-muted-fg">
+                    {activeMembers.length} member{activeMembers.length === 1 ? "" : "s"} · {isAdmin ? "You are an admin" : "Member"}
+                  </p>
+                </div>
+                {isAdmin && (
+                  <label className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-xl border border-border px-4 text-sm font-bold transition hover:border-accent hover:text-accent">
+                    <Camera size={16} />
+                    {busy === "avatar" ? "Saving…" : "Change photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/gif,.jpg,.jpeg,.png,.webp,.gif"
+                      onChange={uploadAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                )}
+              </div>
+              {isAdmin && (
+                <div className="mt-5 flex gap-2">
+                  <input
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    maxLength={80}
+                    className="vellum-field h-11 min-w-0 flex-1 rounded-xl px-3 text-sm font-semibold outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!title.trim() || title.trim() === conversation.title || busy === "title"}
+                    onClick={() => void updateConversation({ title: title.trim() }, "title")}
+                    className="rounded-xl bg-accent px-4 text-sm font-bold text-accent-fg transition hover:bg-[var(--accent-strong)] disabled:opacity-45"
+                  >
+                    {busy === "title" ? <LoaderCircle className="animate-spin" size={17} /> : "Save name"}
+                  </button>
+                </div>
+              )}
+            </section>
 
-          {isAdmin && <section className="mt-5 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_48%,transparent)] p-4 sm:p-5"><div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"><div><p className="font-black">Invite link</p><p className="mt-1 text-sm leading-5 text-muted-fg">A revocable link expires in seven days and admits up to 100 people.</p></div><button type="button" onClick={() => void createInvite()} disabled={busy === "invite"} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-fg shadow-[0_9px_20px_color-mix(in_oklch,var(--accent)_28%,transparent)] transition hover:bg-[var(--accent-strong)] disabled:opacity-45">{busy === "invite" ? <LoaderCircle className="animate-spin" size={16} /> : <Link2 size={16} />} Create link</button></div>{invites.length > 0 && <div className="mt-4 space-y-2">{invites.slice(0, 3).map((invite) => <div key={invite.id} className="flex items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_72%,transparent)] p-3"><span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-accent"><Link2 size={16} /></span><span className="min-w-0 flex-1"><span className="block text-sm font-bold">{invite.revoked ? "Revoked link" : invite.token ? "Link ready to share" : "Existing secure link"}</span><span className="block text-xs text-muted-fg">{invite.useCount}{invite.maxUses ? `/${invite.maxUses}` : ""} uses · expires {new Date(invite.expiresAt).toLocaleDateString()}</span></span>{!invite.revoked && <>{invite.token && <button type="button" onClick={() => void copyInvite(invite)} aria-label="Copy invite link" className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-accent hover:text-accent">{copiedInviteId === invite.id ? <Check size={16} /> : <Copy size={16} />}</button>}<button type="button" onClick={() => void revokeInvite(invite)} disabled={busy === invite.id} aria-label="Revoke invite link" className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-[var(--danger)] hover:text-[var(--danger)]"><Trash2 size={15} /></button></>}</div>)}</div>}</section>}
+            {isAdmin && (
+              <section className="mt-5 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_48%,transparent)] p-4 sm:p-5">
+                <p className="font-black">Add members</p>
+                <label className="relative mt-3 block">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-fg" size={16} />
+                  <input
+                    value={peopleQuery}
+                    onChange={(event) => setPeopleQuery(event.target.value)}
+                    placeholder="Name, @username, or +phone number"
+                    className="vellum-field h-11 w-full rounded-xl pl-10 pr-3 text-sm outline-none"
+                  />
+                </label>
+                {results.length > 0 && (
+                  <div className="mt-3 space-y-2">
+                    {results.map((person) => (
+                      <button
+                        key={person.id}
+                        type="button"
+                        onClick={() => void addMember(person)}
+                        disabled={busy === person.id}
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_74%,transparent)] p-2.5 text-left transition hover:border-accent"
+                      >
+                        <Avatar size="sm" src={person.avatarUrl} initials={person.displayName} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-bold">{person.displayName}</span>
+                          <span className="block truncate text-xs text-muted-fg">
+                            {person.username ? `@${person.username}` : "ChitChat member"}
+                          </span>
+                        </span>
+                        <UserPlus size={17} className="text-accent" />
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
 
-          <section className="mt-5"><div className="flex items-center justify-between"><p className="font-black">Members</p><span className="text-xs font-semibold text-muted-fg">{activeMembers.length} total</span></div><div className="mt-3 space-y-2">{activeMembers.map((member) => { const isViewer = member.user.id === viewer?.id; const isMemberAdmin = member.role === "admin"; return <article key={member.user.id} className="flex items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)] p-3"><Avatar size="md" src={member.user.avatarUrl} initials={member.user.displayName} presence={member.user.isOnline ? "online" : null} /><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{member.user.displayName}{isViewer ? " · You" : ""}</p><p className="mt-0.5 flex items-center gap-1 text-xs text-muted-fg">{isMemberAdmin && <Crown size={13} className="text-accent" />}{isMemberAdmin ? "Admin" : "Member"}</p></div>{isAdmin && !isViewer && <div className="flex gap-1"><button type="button" onClick={() => void changeRole(member.user.id, isMemberAdmin ? "member" : "admin")} disabled={busy === member.user.id} aria-label={isMemberAdmin ? `Remove ${member.user.displayName} as admin` : `Make ${member.user.displayName} an admin`} className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-accent hover:text-accent"><Shield size={15} /></button><button type="button" onClick={() => void removeMember(member.user.id)} disabled={busy === member.user.id} aria-label={`Remove ${member.user.displayName}`} className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-[var(--danger)] hover:text-[var(--danger)]"><Trash2 size={15} /></button></div>}</article>; })}</div></section>
-          <button type="button" onClick={() => void leaveGroup()} disabled={busy === "leave"} className="mx-auto mt-7 inline-flex h-11 items-center gap-2 rounded-xl border border-[color-mix(in_oklch,var(--danger)_42%,var(--border))] px-4 text-sm font-bold text-[var(--danger)] transition hover:bg-[color-mix(in_oklch,var(--danger)_10%,transparent)] disabled:opacity-45"><LogOut size={16} />{busy === "leave" ? "Leaving…" : "Leave group"}</button>
-          {error && <p role="alert" className="mt-4 rounded-xl bg-[color-mix(in_oklch,var(--danger)_12%,transparent)] px-4 py-3 text-center text-sm text-[var(--danger)]">{error}</p>}
-        </div>
-      </Dialog.Content>
-    </Dialog.Portal>
-  </Dialog.Root>;
+            {isAdmin && (
+              <section className="mt-5 rounded-3xl border border-border bg-[color-mix(in_oklch,var(--surface)_48%,transparent)] p-4 sm:p-5">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="font-black">Invite link</p>
+                    <p className="mt-1 text-sm leading-5 text-muted-fg">
+                      A revocable link expires in seven days and admits up to 100 people.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void createInvite()}
+                    disabled={busy === "invite"}
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-sm font-bold text-accent-fg shadow-[0_9px_20px_color-mix(in_oklch,var(--accent)_28%,transparent)] transition hover:bg-[var(--accent-strong)] disabled:opacity-45"
+                  >
+                    {busy === "invite" ? <LoaderCircle className="animate-spin" size={16} /> : <Link2 size={16} />} Create link
+                  </button>
+                </div>
+                {invites.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    {invites.slice(0, 3).map((invite) => (
+                      <div
+                        key={invite.id}
+                        className="flex items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_72%,transparent)] p-3"
+                      >
+                        <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--accent-soft)] text-accent">
+                          <Link2 size={16} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-bold">
+                            {invite.revoked ? "Revoked link" : invite.token ? "Link ready to share" : "Existing secure link"}
+                          </span>
+                          <span className="block text-xs text-muted-fg">
+                            {invite.useCount}
+                            {invite.maxUses ? `/${invite.maxUses}` : ""} uses · expires {new Date(invite.expiresAt).toLocaleDateString()}
+                          </span>
+                        </span>
+                        {!invite.revoked && (
+                          <>
+                            {invite.token && (
+                              <button
+                                type="button"
+                                onClick={() => void copyInvite(invite)}
+                                aria-label="Copy invite link"
+                                className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-accent hover:text-accent"
+                              >
+                                {copiedInviteId === invite.id ? <Check size={16} /> : <Copy size={16} />}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => void revokeInvite(invite)}
+                              disabled={busy === invite.id}
+                              aria-label="Revoke invite link"
+                              className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="mt-5">
+              <div className="flex items-center justify-between">
+                <p className="font-black">Members</p>
+                <span className="text-xs font-semibold text-muted-fg">{activeMembers.length} total</span>
+              </div>
+              <div className="mt-3 space-y-2">
+                {activeMembers.map((member) => {
+                  const isViewer = member.user.id === viewer?.id;
+                  const isMemberAdmin = member.role === "admin";
+                  return (
+                    <article
+                      key={member.user.id}
+                      className="flex items-center gap-3 rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)] p-3"
+                    >
+                      <Avatar
+                        size="md"
+                        src={member.user.avatarUrl}
+                        initials={member.user.displayName}
+                        presence={member.user.isOnline ? "online" : null}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold">
+                          {member.user.displayName}
+                          {isViewer ? " · You" : ""}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-fg">
+                          {isMemberAdmin && <Crown size={13} className="text-accent" />}
+                          {isMemberAdmin ? "Admin" : "Member"}
+                        </p>
+                      </div>
+                      {isAdmin && !isViewer && (
+                        <div className="flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void changeRole(member.user.id, isMemberAdmin ? "member" : "admin")}
+                            disabled={busy === member.user.id}
+                            aria-label={isMemberAdmin ? `Remove ${member.user.displayName} as admin` : `Make ${member.user.displayName} an admin`}
+                            className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-accent hover:text-accent"
+                          >
+                            <Shield size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void removeMember(member.user.id)}
+                            disabled={busy === member.user.id}
+                            aria-label={`Remove ${member.user.displayName}`}
+                            className="grid size-9 place-items-center rounded-xl border border-border text-muted-fg transition hover:border-[var(--danger)] hover:text-[var(--danger)]"
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+
+            <div className="mt-7 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void leaveGroup()}
+                disabled={busy === "leave"}
+                className="inline-flex h-11 items-center gap-2 rounded-xl border border-[color-mix(in_oklch,var(--danger)_42%,var(--border))] px-5 text-sm font-bold text-[var(--danger)] transition hover:bg-[color-mix(in_oklch,var(--danger)_10%,transparent)] disabled:opacity-45 active:scale-95"
+              >
+                <LogOut size={16} />
+                {busy === "leave" ? "Leaving…" : "Leave group"}
+              </button>
+            </div>
+            {error && (
+              <p role="alert" className="mt-4 rounded-xl bg-[color-mix(in_oklch,var(--danger)_12%,transparent)] px-4 py-3 text-center text-sm text-[var(--danger)]">
+                {error}
+              </p>
+            )}
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
 }

@@ -77,28 +77,27 @@ export function PollCreatorDialog({ conversationId, trigger, onPollCreated }: Pr
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[250] bg-black/65 backdrop-blur-md animate-in fade-in" />
         <Dialog.Content className="fixed left-1/2 top-1/2 z-[260] w-[min(calc(100vw-2rem),30rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-[color-mix(in_oklch,var(--border)_80%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_96%,transparent)] p-6 shadow-[0_24px_60px_rgba(0,0,0,0.6)] backdrop-blur-2xl animate-in zoom-in-95">
-          <div className="flex items-center justify-between mb-5">
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-2xl bg-accent/20 text-accent">
-                <BarChart2 size={20} />
-              </div>
-              <div>
-                <Dialog.Title className="text-lg font-black tracking-tight text-foreground">
-                  Create a Poll
-                </Dialog.Title>
-                <Dialog.Description className="text-xs text-muted-fg">
-                  Ask a question and let participants vote in real time.
-                </Dialog.Description>
-              </div>
+          <Dialog.Close asChild>
+            <button
+              type="button"
+              className="absolute top-5 right-5 grid size-8 place-items-center rounded-xl text-muted-fg hover:bg-[var(--surface)] hover:text-foreground transition"
+              aria-label="Close dialog"
+            >
+              <X size={16} />
+            </button>
+          </Dialog.Close>
+
+          {/* Centered Header */}
+          <div className="flex flex-col items-center text-center mb-6 pt-1">
+            <div className="grid size-12 place-items-center rounded-2xl bg-accent/20 text-accent mb-3 shadow-inner">
+              <BarChart2 size={24} />
             </div>
-            <Dialog.Close asChild>
-              <button
-                type="button"
-                className="grid size-8 place-items-center rounded-xl text-muted-fg hover:bg-[var(--surface)] hover:text-foreground"
-              >
-                <X size={16} />
-              </button>
-            </Dialog.Close>
+            <Dialog.Title className="text-xl font-black tracking-tight text-foreground">
+              Create a Poll
+            </Dialog.Title>
+            <Dialog.Description className="text-xs text-muted-fg mt-1 max-w-xs">
+              Ask a question and let participants vote in real time.
+            </Dialog.Description>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">

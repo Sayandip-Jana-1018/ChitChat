@@ -104,6 +104,20 @@ async def update_state(
     )
 
 
+@router.delete(
+    "/{conversation_id}",
+    response_model=OkResponse,
+    summary="Delete or leave a conversation",
+)
+async def delete_conversation(
+    conversation_id: str, user: CurrentUser, db: DbSession
+) -> OkResponse:
+    await ConversationService(db).delete_for_user(
+        conversation_id=conversation_id, user_id=user.id
+    )
+    return OkResponse()
+
+
 @router.put(
     "/{conversation_id}/draft",
     response_model=OkResponse,

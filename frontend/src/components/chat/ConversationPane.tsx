@@ -1117,6 +1117,32 @@ export function ConversationPane() {
         </div>
       </div>
     );
+  const handleLeaveGroup = async () => {
+    if (!conversation) return;
+    if (!window.confirm(`Leave "${conversation.title ?? "this group"}"?`)) return;
+    try {
+      await api(`/conversations/${conversation.id}/leave`, { method: "POST" });
+      window.dispatchEvent(new Event("vellum:conversationschanged"));
+      window.location.assign("/chats");
+    } catch (cause) {
+      setError((cause as ApiError).message);
+    }
+  };
+
+  const handleDeleteChat = async () => {
+    if (!conversation) return;
+    const isGroup = conversation.type === "group";
+    const name = conversation.title ?? conversation.counterpart?.displayName ?? "this chat";
+    if (!window.confirm(`Delete ${isGroup ? "and leave group" : "chat with"} "${name}"? This cannot be undone.`)) return;
+    try {
+      await api(`/conversations/${conversation.id}`, { method: "DELETE" });
+      window.dispatchEvent(new Event("vellum:conversationschanged"));
+      window.location.assign("/chats");
+    } catch (cause) {
+      setError((cause as ApiError).message);
+    }
+  };
+
   if (!conversation) return null;
 
   return (
@@ -1141,6 +1167,8 @@ export function ConversationPane() {
         onSetDisappearingTimer={setDisappearingTimer}
         onUpdateState={updateConversationState}
         onToggleBlock={toggleBlock}
+        onLeaveGroup={handleLeaveGroup}
+        onDeleteChat={handleDeleteChat}
       />
 
       {/* Pinned Messages Banner */}

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, model_validator
 
 from app.models.enums import ConversationType, ParticipantRole
 from app.schemas.common import AppModel, ResponseModel
@@ -73,7 +73,11 @@ class DirectConversationCreate(AppModel):
 
 class GroupConversationCreate(AppModel):
     title: str = Field(min_length=1, max_length=80)
-    member_ids: list[str] = Field(min_length=1, max_length=256)
+    member_ids: list[str] = Field(
+        min_length=1,
+        max_length=256,
+        validation_alias=AliasChoices("member_ids", "memberIds", "memberUserIds", "member_user_ids"),
+    )
     avatar_url: str | None = Field(default=None, max_length=512)
 
 

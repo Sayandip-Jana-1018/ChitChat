@@ -6,6 +6,7 @@ import { LoaderCircle, Search, Sparkles, X } from "lucide-react";
 type Props = {
   onSelect: (url: string, title?: string) => void;
   onClose?: () => void;
+  embedded?: boolean;
 };
 
 const CATEGORIES = [
@@ -70,7 +71,7 @@ const CURATED_GIFS: Record<string, Array<{ id: string; url: string; title: strin
   ],
 };
 
-export function GifPicker({ onSelect, onClose }: Props) {
+export function GifPicker({ onSelect, onClose, embedded = false }: Props) {
   const [activeCategory, setActiveCategory] = useState("trending");
   const [searchQuery, setSearchQuery] = useState("");
   const [results, setResults] = useState<Array<{ id: string; url: string; title: string }>>([]);
@@ -120,7 +121,13 @@ export function GifPicker({ onSelect, onClose }: Props) {
   }, [searchQuery, activeCategory]);
 
   return (
-    <div className="flex h-[25rem] w-[23rem] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-4 shadow-[0_28px_80px_var(--glass-shadow)] backdrop-blur-[36px] sm:h-[26rem] sm:w-[26rem]">
+    <div
+      className={
+        embedded
+          ? "flex h-[400px] w-[348px] flex-col overflow-hidden bg-transparent p-1"
+          : "flex h-[25rem] w-[23rem] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-4 shadow-[0_28px_80px_var(--glass-shadow)] backdrop-blur-[36px] sm:h-[26rem] sm:w-[26rem]"
+      }
+    >
       
       {/* Search Input Bar */}
       <div className="relative mb-3">

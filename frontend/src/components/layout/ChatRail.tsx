@@ -2,8 +2,24 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Edit3, MessageSquare, Phone, Search, Settings2 } from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import {
+  Archive,
+  BellOff,
+  BellRing,
+  Edit3,
+  MessageSquare,
+  MoreVertical,
+  Phone,
+  Pin,
+  PinOff,
+  Search,
+  Settings2,
+  Trash2,
+  X,
+} from "lucide-react";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import * as Dialog from "@radix-ui/react-dialog";
 import { api, type Conversation, type User } from "@/lib/api";
 import { Avatar } from "@/components/ui/Avatar";
 import { AccountSettingsDialog } from "@/components/settings/AccountSettingsDialog";
@@ -41,6 +57,7 @@ function conversationPreview(conversation: Conversation) {
 }
 
 export function ChatRail() {
+  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const filter = params.get("filter") ?? "all";
@@ -49,6 +66,8 @@ export function ChatRail() {
   const [viewer, setViewer] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState(false);
+  const [deletingConv, setDeletingConv] = useState<Conversation | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
   const { status: realtimeStatus } = useRealtime();
 
   const loadConversations = useCallback(async () => {
@@ -65,11 +84,13 @@ export function ChatRail() {
     const timer = window.setTimeout(() => { void loadConversations(); }, 0);
     return () => window.clearTimeout(timer);
   }, [loadConversations]);
+
   useEffect(() => {
     let active = true;
     void api<User>("/auth/me").then((user) => { if (active) setViewer(user); }).catch(() => undefined);
     return () => { active = false; };
   }, []);
+
   useEffect(() => {
     function applyPeerProfile(event: Event) {
       const frame = (event as CustomEvent<RealtimeFrame>).detail;
@@ -83,6 +104,7 @@ export function ChatRail() {
     window.addEventListener("vellum:realtime", applyPeerProfile);
     return () => window.removeEventListener("vellum:realtime", applyPeerProfile);
   }, []);
+
   useEffect(() => {
     function applyProfile(event: Event) {
       const updated = (event as CustomEvent<User>).detail;
@@ -91,14 +113,12 @@ export function ChatRail() {
     window.addEventListener("vellum:profilechanged", applyProfile);
     return () => window.removeEventListener("vellum:profilechanged", applyProfile);
   }, []);
+
   useEffect(() => {
     window.addEventListener("vellum:conversationschanged", loadConversations);
     return () => window.removeEventListener("vellum:conversationschanged", loadConversations);
   }, [loadConversations]);
 
-  // A user who was already online before this browser mounted has no new
-  // transition to broadcast. Re-read REST state on socket-open so the rail is
-  // still correct for a fresh/incognito session that joined late.
   useEffect(() => {
     if (realtimeStatus === "connected") void loadConversations();
   }, [loadConversations, realtimeStatus]);
@@ -118,6 +138,72 @@ export function ChatRail() {
     window.addEventListener("vellum:realtime", applyPresence);
     return () => window.removeEventListener("vellum:realtime", applyPresence);
   }, []);
+
+  const handleTogglePin = async (conv: Conversation, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const nextPinned = !conv.isPinned;
+      const updated = await api<Conversation>(`/conversations/${conv.id}/state`, {
+        method: "PATCH",
+        body: JSON.stringify({ isPinned: nextPinned }),
+      });
+      setItems((current) => {
+        const nextList = current.map((c) => (c.id === conv.id ? updated : c));
+        return nextList.sort((a, b) => (b.isPinned ? 1 : 0) - (a.isPinned ? 1 : 0));
+      });
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleMute = async (conv: Conversation, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const nextMuted = !conv.isMuted;
+      const updated = await api<Conversation>(`/conversations/${conv.id}/state`, {
+        method: "PATCH",
+        body: JSON.stringify({ isMuted: nextMuted }),
+      });
+      setItems((current) => current.map((c) => (c.id === conv.id ? updated : c)));
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const handleToggleArchive = async (conv: Conversation, e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const nextArchived = !conv.isArchived;
+      await api<Conversation>(`/conversations/${conv.id}/state`, {
+        method: "PATCH",
+        body: JSON.stringify({ isArchived: nextArchived }),
+      });
+      loadConversations();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const confirmDeleteConversation = async () => {
+    if (!deletingConv) return;
+    try {
+      setActionBusy(true);
+      await api(`/conversations/${deletingConv.id}`, { method: "DELETE" });
+      setItems((current) => current.filter((c) => c.id !== deletingConv.id));
+      if (pathname === conversationPath(deletingConv)) {
+        router.replace("/chats");
+      }
+      setDeletingConv(null);
+      window.dispatchEvent(new Event("vellum:conversationschanged"));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const visible = items.filter((item) => displayName(item).toLowerCase().includes(query.toLowerCase()));
 
@@ -227,48 +313,161 @@ export function ChatRail() {
               </div>
             ) : (
               visible.map((item) => (
-                <Link
-                  href={conversationPath(item)}
-                  key={item.id}
-                  className={`mb-3 flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-[0_8px_22px_color-mix(in_oklch,var(--glass-shadow)_28%,transparent)] transition md:my-2 ${
-                    pathname === conversationPath(item)
-                      ? "border-[color-mix(in_oklch,var(--accent)_34%,var(--border))] bg-[var(--accent-soft)] shadow-[var(--field-shadow)]"
-                      : "border-[color-mix(in_oklch,var(--border)_88%,transparent)] bg-[color-mix(in_oklch,var(--surface)_34%,transparent)] hover:border-[color-mix(in_oklch,var(--accent)_20%,var(--border))] hover:bg-[var(--surface)]"
-                  }`}
-                >
-                  <Avatar
-                    initials={displayName(item)}
-                    src={item.avatarUrl ?? item.counterpart?.avatarUrl}
-                    size="md"
-                    presence={item.counterpart?.isOnline ? "online" : null}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2">
-                      <strong className="truncate text-sm">{displayName(item)}</strong>
-                      {item.lastMessage && (
-                        <time className="shrink-0 text-[11px] text-muted-fg">
-                          {new Date(item.lastMessage.createdAt).toLocaleDateString(undefined, {
-                            month: "short",
-                            day: "numeric",
-                          })}
-                        </time>
-                      )}
+                <div key={item.id} className="group relative">
+                  <Link
+                    href={conversationPath(item)}
+                    className={`mb-2.5 flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-[0_8px_22px_color-mix(in_oklch,var(--glass-shadow)_28%,transparent)] transition-all md:my-1.5 ${
+                      pathname === conversationPath(item)
+                        ? "border-[color-mix(in_oklch,var(--accent)_34%,var(--border))] bg-[var(--accent-soft)] shadow-[var(--field-shadow)]"
+                        : "border-[color-mix(in_oklch,var(--border)_88%,transparent)] bg-[color-mix(in_oklch,var(--surface)_34%,transparent)] hover:border-[color-mix(in_oklch,var(--accent)_20%,var(--border))] hover:bg-[var(--surface)]"
+                    }`}
+                  >
+                    <Avatar
+                      initials={displayName(item)}
+                      src={item.avatarUrl ?? item.counterpart?.avatarUrl}
+                      size="md"
+                      presence={item.counterpart?.isOnline ? "online" : null}
+                    />
+                    <span className="min-w-0 flex-1 pr-9">
+                      <span className="flex items-baseline justify-between gap-1.5">
+                        <span className="flex items-center gap-1.5 truncate">
+                          <strong className="truncate text-sm">{displayName(item)}</strong>
+                          {item.isPinned && (
+                            <Pin size={12} className="shrink-0 text-amber-400 fill-amber-400" />
+                          )}
+                          {item.isMuted && (
+                            <BellOff size={12} className="shrink-0 text-muted-fg/70" />
+                          )}
+                        </span>
+                        {item.lastMessage && (
+                          <time className="shrink-0 text-[11px] text-muted-fg">
+                            {new Date(item.lastMessage.createdAt).toLocaleDateString(undefined, {
+                              month: "short",
+                              day: "numeric",
+                            })}
+                          </time>
+                        )}
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-2">
+                        <span className="truncate text-xs text-muted-fg">{conversationPreview(item)}</span>
+                        {item.unreadCount > 0 && (
+                          <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg">
+                            {item.unreadCount > 99 ? "99+" : item.unreadCount}
+                          </b>
+                        )}
+                      </span>
                     </span>
-                    <span className="mt-0.5 flex items-center gap-2">
-                      <span className="truncate text-xs text-muted-fg">{conversationPreview(item)}</span>
-                      {item.unreadCount > 0 && (
-                        <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg">
-                          {item.unreadCount > 99 ? "99+" : item.unreadCount}
-                        </b>
-                      )}
-                    </span>
-                  </span>
-                </Link>
+                  </Link>
+
+                  {/* Sidebar 3-Dots Quick Actions Menu */}
+                  <div className="absolute right-2.5 top-1/2 -translate-y-1/2 opacity-80 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10">
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger asChild>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                          }}
+                          aria-label="Conversation options"
+                          className="grid size-8 place-items-center rounded-xl bg-[color-mix(in_oklch,var(--surface-strong)_85%,transparent)] text-muted-fg shadow-sm border border-[color-mix(in_oklch,var(--border)_80%,transparent)] hover:text-foreground hover:bg-[var(--surface-strong)] transition active:scale-90 backdrop-blur-md"
+                        >
+                          <MoreVertical size={15} />
+                        </button>
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Portal>
+                        <DropdownMenu.Content
+                          side="right"
+                          align="start"
+                          sideOffset={8}
+                          className="z-[250] min-w-44 overflow-hidden rounded-2xl border border-[color-mix(in_oklch,var(--border)_85%,white)] bg-[var(--surface-strong)] p-1.5 shadow-[0_16px_40px_rgba(0,0,0,0.5)] backdrop-blur-2xl animate-in fade-in zoom-in-95 font-sans text-xs"
+                        >
+                          {/* Pin / Unpin */}
+                          <DropdownMenu.Item
+                            onSelect={(e) => handleTogglePin(item, e as any)}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-foreground outline-none hover:bg-[var(--surface)] transition"
+                          >
+                            {item.isPinned ? <PinOff size={14} className="text-amber-400" /> : <Pin size={14} className="text-amber-400" />}
+                            <span>{item.isPinned ? "Unpin from top" : "Pin to top"}</span>
+                          </DropdownMenu.Item>
+
+                          {/* Mute / Unmute */}
+                          <DropdownMenu.Item
+                            onSelect={(e) => handleToggleMute(item, e as any)}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-foreground outline-none hover:bg-[var(--surface)] transition"
+                          >
+                            {item.isMuted ? <BellRing size={14} className="text-blue-400" /> : <BellOff size={14} className="text-muted-fg" />}
+                            <span>{item.isMuted ? "Unmute notifications" : "Mute notifications"}</span>
+                          </DropdownMenu.Item>
+
+                          {/* Archive / Unarchive */}
+                          <DropdownMenu.Item
+                            onSelect={(e) => handleToggleArchive(item, e as any)}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-foreground outline-none hover:bg-[var(--surface)] transition"
+                          >
+                            <Archive size={14} className="text-purple-400" />
+                            <span>{item.isArchived ? "Unarchive chat" : "Archive chat"}</span>
+                          </DropdownMenu.Item>
+
+                          <DropdownMenu.Separator className="my-1 h-px bg-[color-mix(in_oklch,var(--border)_60%,transparent)]" />
+
+                          {/* Delete Conversation */}
+                          <DropdownMenu.Item
+                            onSelect={() => setDeletingConv(item)}
+                            className="flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 font-semibold text-rose-400 outline-none hover:bg-rose-500/15 transition"
+                          >
+                            <Trash2 size={14} />
+                            <span>{item.type === "group" ? "Leave group" : "Delete chat"}</span>
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Content>
+                      </DropdownMenu.Portal>
+                    </DropdownMenu.Root>
+                  </div>
+                </div>
               ))
             )}
           </div>
         </>
       )}
+
+      {/* Delete Chat Confirmation Dialog */}
+      <Dialog.Root open={!!deletingConv} onOpenChange={(open) => !open && setDeletingConv(null)}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/65 backdrop-blur-md animate-in fade-in" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-[310] w-[min(calc(100vw-2rem),24rem)] -translate-x-1/2 -translate-y-1/2 rounded-3xl border border-[var(--border)] bg-[var(--surface-strong)] p-6 shadow-[0_24px_70px_rgba(0,0,0,0.6)] backdrop-blur-2xl animate-in zoom-in-95 text-center">
+            <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-rose-500/15 text-rose-400 shadow-inner">
+              <Trash2 size={22} />
+            </div>
+            <Dialog.Title className="text-lg font-black tracking-tight text-foreground">
+              {deletingConv?.type === "group" ? "Leave this group?" : "Delete conversation?"}
+            </Dialog.Title>
+            <Dialog.Description className="mt-1.5 text-xs leading-relaxed text-muted-fg">
+              {deletingConv?.type === "group"
+                ? `You will leave "${displayName(deletingConv)}" and stop receiving messages.`
+                : `Are you sure you want to delete your conversation with "${deletingConv ? displayName(deletingConv) : ""}"?`}
+            </Dialog.Description>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <Dialog.Close asChild>
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  className="rounded-xl px-4 py-2.5 text-xs font-bold text-muted-fg hover:bg-[var(--surface)] hover:text-foreground transition"
+                >
+                  Cancel
+                </button>
+              </Dialog.Close>
+              <button
+                type="button"
+                onClick={confirmDeleteConversation}
+                disabled={actionBusy}
+                className="rounded-xl bg-rose-500 px-5 py-2.5 text-xs font-bold text-white shadow-[0_4px_16px_rgba(244,63,94,0.35)] transition hover:bg-rose-600 active:scale-95 disabled:opacity-50"
+              >
+                {actionBusy ? "Deleting…" : deletingConv?.type === "group" ? "Leave Group" : "Delete Chat"}
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </aside>
   );
 }

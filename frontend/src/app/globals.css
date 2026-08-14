@@ -228,42 +228,129 @@ button { cursor: pointer; }
   .liquid-reading { background: color-mix(in oklch, var(--background) 34%, transparent); }
 }
 
-/* Glassmorphic Emoji Picker Overrides */
+/* ==========================================================================
+   Ultra-Premium Emoji / Sticker / GIF Picker Styling
+   ========================================================================== */
 .glass-emoji-wrapper {
-  background: color-mix(in oklch, var(--surface-strong) 94%, transparent) !important;
-  backdrop-filter: blur(54px) saturate(1.8) !important;
-  -webkit-backdrop-filter: blur(54px) saturate(1.8) !important;
-  border: 1px solid var(--glass-border) !important;
-  box-shadow: 0 32px 80px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight) !important;
+  background: var(--surface-strong) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45) !important;
 }
 
-.glass-emoji-wrapper .EmojiPickerReact {
-  --epr-bg-color: transparent !important;
-  --epr-category-label-bg-color: color-mix(in oklch, var(--surface-strong) 85%, transparent) !important;
+.glass-emoji-wrapper,
+.EmojiPickerReact {
+  --epr-bg-color: var(--surface-strong) !important;
+  --epr-category-label-bg-color: var(--surface-strong) !important;
   --epr-picker-border-color: transparent !important;
   --epr-text-color: var(--foreground) !important;
-  --epr-search-border-color: var(--border) !important;
-  --epr-search-bg-color: color-mix(in oklch, var(--surface) 60%, transparent) !important;
-  --epr-hover-bg-color: var(--muted) !important;
-  --epr-focus-bg-color: var(--muted) !important;
+  --epr-search-border-color: color-mix(in oklch, var(--border) 80%, transparent) !important;
+  --epr-search-bg-color: color-mix(in oklch, var(--surface) 90%, transparent) !important;
+  --epr-hover-bg-color: color-mix(in oklch, var(--muted) 80%, transparent) !important;
+  --epr-focus-bg-color: color-mix(in oklch, var(--muted) 80%, transparent) !important;
   --epr-category-icon-active-color: var(--accent) !important;
   --epr-search-input-text-color: var(--foreground) !important;
   --epr-search-input-placeholder-color: var(--muted-fg) !important;
+  --epr-preview-text-color: var(--muted-fg) !important;
+  --epr-dark-bg-color: var(--surface-strong) !important;
+  --epr-dark-category-label-bg-color: var(--surface-strong) !important;
+  --epr-dark-picker-border-color: transparent !important;
+  --epr-dark-text-color: var(--foreground) !important;
+  --epr-dark-search-border-color: color-mix(in oklch, var(--border) 80%, transparent) !important;
+  --epr-dark-search-bg-color: color-mix(in oklch, var(--surface) 90%, transparent) !important;
+  --epr-dark-hover-bg-color: color-mix(in oklch, var(--muted) 80%, transparent) !important;
+  --epr-dark-focus-bg-color: color-mix(in oklch, var(--muted) 80%, transparent) !important;
+  --epr-dark-category-icon-active-color: var(--accent) !important;
+  --epr-dark-search-input-text-color: var(--foreground) !important;
+  --epr-dark-search-input-placeholder-color: var(--muted-fg) !important;
+  --epr-dark-preview-text-color: var(--muted-fg) !important;
   
   border: none !important;
   box-shadow: none !important;
-  background: transparent !important;
+  background: var(--surface-strong) !important;
+  font-family: inherit !important;
 }
 
-/* Hide scrollbar completely */
-.glass-emoji-wrapper .EmojiPickerReact .epr-body::-webkit-scrollbar {
+.EmojiPickerReact .epr-main {
+  background: var(--surface-strong) !important;
+  border: none !important;
+}
+
+.EmojiPickerReact .epr-search-container {
+  padding: 4px 10px 4px 10px !important;
+  background: var(--surface-strong) !important;
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+.EmojiPickerReact .epr-search-container input.epr-search {
+  border-radius: 0.85rem !important;
+  font-family: inherit !important;
+  background: color-mix(in oklch, var(--surface) 90%, transparent) !important;
+  border: 1px solid color-mix(in oklch, var(--border) 80%, transparent) !important;
+  color: var(--foreground) !important;
+  font-size: 13px !important;
+  padding: 6px 12px 6px 36px !important;
+  height: 36px !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.EmojiPickerReact .epr-search-container .epr-search-icon,
+.EmojiPickerReact .epr-search-container button.epr-btn-search,
+.EmojiPickerReact .epr-search-container .epr-icn-search,
+.EmojiPickerReact .epr-search-container svg,
+.EmojiPickerReact .epr-search-container button[aria-label="Search"],
+.EmojiPickerReact .epr-search-container span.epr-btn-search {
+  left: 22px !important;
+  top: 50% !important;
+  transform: translateY(-50%) !important;
+  opacity: 0.6 !important;
+  position: absolute !important;
+  pointer-events: none !important;
+}
+
+.EmojiPickerReact .epr-category-nav {
+  padding: 4px 10px 4px 10px !important;
+  background: var(--surface-strong) !important;
+  display: flex !important;
+  justify-content: space-between !important;
+}
+
+.EmojiPickerReact .epr-category-nav button.epr-cat-btn {
+  border-radius: 0.5rem !important;
+  padding: 4px !important;
+  transition: all 0.15s ease !important;
+}
+
+.EmojiPickerReact .epr-body::-webkit-scrollbar {
   display: none !important;
   width: 0 !important;
   background: transparent !important;
 }
-.glass-emoji-wrapper .EmojiPickerReact .epr-body {
+
+.EmojiPickerReact .epr-body {
   -ms-overflow-style: none !important;
   scrollbar-width: none !important;
+  background: var(--surface-strong) !important;
+}
+
+.EmojiPickerReact .epr-preview {
+  border-top: 1px solid color-mix(in oklch, var(--border) 45%, transparent) !important;
+  background: var(--surface-strong) !important;
+  height: 48px !important;
+  padding: 4px 12px !important;
+}
+
+.EmojiPickerReact .epr-emoji-category-label {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.05em !important;
+  text-transform: uppercase !important;
+  color: var(--muted-fg) !important;
+  background: var(--surface-strong) !important;
+  border-radius: 0.5rem !important;
+  padding: 3px 8px !important;
 }
 
 /* Call Stage & Incoming Ringing Animations */

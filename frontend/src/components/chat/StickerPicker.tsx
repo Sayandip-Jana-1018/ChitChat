@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 
 type Props = {
   onSelect: (glyph: string, label: string) => void;
+  embedded?: boolean;
 };
 
 export const STICKER_PACKS = [
@@ -104,29 +105,21 @@ export const ALL_STICKER_GLYPHS = new Set<string>(
   STICKER_PACKS.flatMap((pack) => pack.stickers.map((s) => s.glyph))
 );
 
-export function StickerPicker({ onSelect }: Props) {
+export function StickerPicker({ onSelect, embedded = false }: Props) {
   const [activePackId, setActivePackId] = useState(STICKER_PACKS[0].id);
 
   const activePack = STICKER_PACKS.find((p) => p.id === activePackId) || STICKER_PACKS[0];
 
   return (
-    <div className="flex h-[24rem] w-[23rem] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-4 shadow-[0_28px_80px_var(--glass-shadow)] backdrop-blur-[36px] sm:h-[25rem] sm:w-[25rem]">
-      
-      {/* Header with Title & Live Accent Glow */}
-      <div className="relative mb-3 flex items-center justify-between px-1">
-        <div className="flex items-center gap-2">
-          <span className="grid size-6 place-items-center rounded-lg bg-[var(--accent-soft)] text-accent">
-            <Sparkles size={14} />
-          </span>
-          <p className="text-xs font-black uppercase tracking-[.18em] text-foreground">
-            ChitChat stickers
-          </p>
-        </div>
-        <span className="size-2 rounded-full bg-accent shadow-[0_0_12px_var(--accent)]" />
-      </div>
-
+    <div
+      className={
+        embedded
+          ? "flex h-[400px] w-[348px] flex-col overflow-hidden bg-transparent p-1"
+          : "flex h-[24rem] w-[23rem] flex-col overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_94%,transparent)] p-4 shadow-[0_28px_80px_var(--glass-shadow)] backdrop-blur-[36px] sm:h-[25rem] sm:w-[25rem]"
+      }
+    >
       {/* Horizontal Pack Selection Tabs */}
-      <div className="silent-scroll mb-3.5 flex gap-1.5 overflow-x-auto border-b border-border/60 pb-2.5">
+      <div className="silent-scroll mb-2.5 flex gap-1.5 overflow-x-auto border-b border-[color-mix(in_oklch,var(--border)_50%,transparent)] pb-2">
         {STICKER_PACKS.map((pack) => (
           <button
             key={pack.id}

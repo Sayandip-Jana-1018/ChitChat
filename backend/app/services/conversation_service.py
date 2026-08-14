@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -355,3 +357,14 @@ class ConversationService:
                 ),
             )
         return await self.serialize(refreshed, viewer_id=user_id)
+
+    async def delete_for_user(self, *, conversation_id: str, user_id: str) -> None:
+        """Delete or leave a conversation for the calling user."""
+        conversation, participant = await self.get_participant_or_403(conversation_id, user_id)
+        if conversation.type is ConversationType.GROUP:
+            from app.services.group_service import GroupService
+            await GroupService(self.db).leave(conversation_id=conversation_id, user_id=user_id)
+        else:
+            participant.left_at = utcnow()
+            participant.is_archived = True
+            await self.db.commit()

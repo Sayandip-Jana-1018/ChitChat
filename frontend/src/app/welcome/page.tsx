@@ -2,14 +2,27 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import { ArrowRight, Heart, LockKeyhole, Sparkles } from "lucide-react";
 import { AmbientBackground } from "@/components/background/AmbientBackground";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { api, getAccessToken } from "@/lib/api";
 
 const rise = { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 } };
 
 export default function WelcomePage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    const token = getAccessToken();
+    if (token) {
+      api("/auth/me")
+        .then(() => router.replace("/chats"))
+        .catch(() => undefined);
+    }
+  }, [router]);
   return <main className="relative isolate h-[100dvh] overflow-hidden text-foreground">
     <AmbientBackground tier="showpiece" />
     <div className="welcome-scrim absolute inset-0 -z-10" />

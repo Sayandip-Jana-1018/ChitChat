@@ -194,7 +194,7 @@ export function NewConversationDialog({ trigger }: { trigger: ReactNode }) {
         method: "POST",
         body: JSON.stringify({
           title: groupTitle.trim(),
-          memberUserIds: selectedMembers.map((m) => m.id),
+          memberIds: selectedMembers.map((m) => m.id),
         }),
       });
       window.dispatchEvent(new Event("vellum:conversationschanged"));
