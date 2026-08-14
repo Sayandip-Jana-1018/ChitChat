@@ -10,8 +10,11 @@ services:
     environment:
       - ENVIRONMENT=production
       - DATABASE_URL=sqlite+aiosqlite:////app/data/vellum.db
-      - JWT_SECRET_KEY=scalar-super-secret-production-key-change-in-prod-xyz
+      - JWT_SECRET_KEY=chitchat-super-secure-production-jwt-token-key-2026-xyz
+      - OTP_PEPPER=chitchat-production-otp-pepper-security-key-2026-abc
+      - DEV_FIXED_OTP=
       - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+      - ENABLE_DISAPPEARING_MESSAGES=true
     volumes:
       - backend-data:/app/data
       - backend-uploads:/app/uploads
