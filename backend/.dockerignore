@@ -1,0 +1,16 @@
+.venv
+.venv-*
+__pycache__
+*.py[cod]
+*.egg-info
+.pytest_cache
+*.db
+*.db-shm
+*.db-wal
+uploads
+.git
+.gitignore
+*.log
+*.err
+output.json
+_probe.py

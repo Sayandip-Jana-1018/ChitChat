@@ -1,6 +1,8 @@
 # 1. Base stage
 FROM node:20-alpine AS base
-RUN npm install -g pnpm@9.15.0
+ENV PNPM_HOME="/pnpm"
+ENV PATH="$PNPM_HOME:$PATH"
+RUN corepack enable
 
 # 2. Dependencies stage
 FROM base AS deps
