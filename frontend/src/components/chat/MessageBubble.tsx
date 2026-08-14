@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
+import { useState } from "react";
 import { Check, CheckCheck, FileText } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
@@ -43,24 +44,31 @@ export function MessageBubble({
   onCopy,
   onOpenMedia,
 }: Props) {
+  const [isMobileActive, setIsMobileActive] = useState(false);
   const mine = message.sender?.id === viewerId;
   const sticker = message.body && ALL_STICKER_GLYPHS.has(message.body) ? message.body : null;
+  const isGif = Boolean(
+    message.body &&
+      !message.isDeleted &&
+      /^https?:\/\/[^\s]+(\.gif(\?.*)?|giphy\.com\/|tenor\.com\/)/i.test(message.body.trim())
+  );
   const accentText = mine ? "text-[color-mix(in_oklch,var(--accent-fg)_72%,transparent)]" : "text-muted-fg";
 
   return (
     <div
       id={`msg-${message.id}`}
-      className={`group flex items-end gap-2 transition-all duration-300 ${
+      className={`group relative flex items-end gap-1.5 transition-all duration-300 ${
         mine ? "justify-end" : "justify-start"
       } ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
         isHighlighted ? "rounded-3xl p-1 ring-2 ring-accent shadow-[0_0_24px_var(--accent)]" : ""
       }`}
     >
       {!mine && (
-        <div className="order-2">
+        <div className="order-2 shrink-0">
           <MessageTools
             message={message}
             mine={false}
+            visible={isMobileActive}
             onReply={onReply}
             onReact={onReact}
             onEdit={onEdit}
@@ -72,7 +80,10 @@ export function MessageBubble({
       )}
 
       <article
-        className={`max-w-[82%] rounded-2xl px-4 py-2.5 text-sm shadow-sm transition-all ${
+        onClick={() => setIsMobileActive((v) => !v)}
+        className={`max-w-[82%] cursor-pointer select-text rounded-2xl ${
+          isGif ? "p-1.5" : "px-4 py-2.5 text-sm"
+        } shadow-sm transition-all active:scale-[0.99] ${
           mine
             ? "order-2 rounded-br-md bg-accent text-accent-fg"
             : "order-1 rounded-bl-md bg-[var(--surface-strong)] text-foreground"
@@ -97,6 +108,34 @@ export function MessageBubble({
           <p aria-label="Sticker" className="py-1 text-5xl leading-none drop-shadow-sm select-none">
             {sticker}
           </p>
+        ) : isGif ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenMedia({
+                id: message.id,
+                url: message.body!.trim(),
+                originalFilename: "animation.gif",
+                kind: "image",
+                mimeType: "image/gif",
+                sizeBytes: 0,
+                waveform: null,
+                durationMs: null,
+              });
+            }}
+            className="group/gif block relative overflow-hidden rounded-xl border border-white/20 shadow-md text-left transition hover:opacity-95"
+          >
+            <img
+              src={message.body!.trim()}
+              alt="Animated GIF"
+              loading="lazy"
+              className="max-h-72 w-full object-cover transition duration-300 group-hover/gif:scale-[1.02]"
+            />
+            <span className="absolute bottom-2 left-2 rounded-md bg-black/65 px-2 py-0.5 text-[9.5px] font-black uppercase tracking-wider text-white backdrop-blur-sm shadow-sm">
+              GIF
+            </span>
+          </button>
         ) : (
           <p className="whitespace-pre-wrap leading-6">{message.isDeleted ? "This message was deleted." : message.body}</p>
         )}
@@ -233,10 +272,11 @@ export function MessageBubble({
       </article>
 
       {mine && (
-        <div className="order-1">
+        <div className="order-1 shrink-0">
           <MessageTools
             message={message}
             mine
+            visible={isMobileActive}
             onReply={onReply}
             onReact={onReact}
             onEdit={onEdit}

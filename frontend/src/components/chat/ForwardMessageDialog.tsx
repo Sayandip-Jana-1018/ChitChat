@@ -102,19 +102,17 @@ export function ForwardMessageDialog({ message, open, onOpenChange, onForwarded 
               <X size={17} />
             </Dialog.Close>
 
-            {/* Modal Header */}
-            <div className="flex items-center gap-3.5 pr-10">
-              <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
+            {/* Modal Header - Center Aligned */}
+            <div className="mx-auto mb-2 max-w-sm text-center">
+              <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
                 <Forward size={22} />
               </div>
-              <div className="min-w-0">
-                <Dialog.Title className="text-xl font-black tracking-tight text-foreground">
-                  Forward message
-                </Dialog.Title>
-                <Dialog.Description className="mt-0.5 text-xs text-muted-fg">
-                  Share this message with other people or groups.
-                </Dialog.Description>
-              </div>
+              <Dialog.Title className="text-2xl font-black tracking-tight text-foreground">
+                Forward message
+              </Dialog.Title>
+              <Dialog.Description className="mt-1 text-xs text-muted-fg">
+                Share this message with other people or groups.
+              </Dialog.Description>
             </div>
 
             {/* Message preview snippet */}

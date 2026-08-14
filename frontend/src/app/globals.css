@@ -230,20 +230,20 @@ button { cursor: pointer; }
 
 /* Glassmorphic Emoji Picker Overrides */
 .glass-emoji-wrapper {
-  background: color-mix(in oklch, var(--surface) 80%, transparent) !important;
-  backdrop-filter: blur(48px) saturate(1.4) !important;
-  -webkit-backdrop-filter: blur(48px) saturate(1.4) !important;
+  background: color-mix(in oklch, var(--surface-strong) 94%, transparent) !important;
+  backdrop-filter: blur(54px) saturate(1.8) !important;
+  -webkit-backdrop-filter: blur(54px) saturate(1.8) !important;
   border: 1px solid var(--glass-border) !important;
   box-shadow: 0 32px 80px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight) !important;
 }
 
 .glass-emoji-wrapper .EmojiPickerReact {
   --epr-bg-color: transparent !important;
-  --epr-category-label-bg-color: transparent !important;
+  --epr-category-label-bg-color: color-mix(in oklch, var(--surface-strong) 85%, transparent) !important;
   --epr-picker-border-color: transparent !important;
   --epr-text-color: var(--foreground) !important;
   --epr-search-border-color: var(--border) !important;
-  --epr-search-bg-color: color-mix(in oklch, var(--surface) 40%, transparent) !important;
+  --epr-search-bg-color: color-mix(in oklch, var(--surface) 60%, transparent) !important;
   --epr-hover-bg-color: var(--muted) !important;
   --epr-focus-bg-color: var(--muted) !important;
   --epr-category-icon-active-color: var(--accent) !important;

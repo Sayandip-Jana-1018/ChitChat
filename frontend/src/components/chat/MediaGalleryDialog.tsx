@@ -40,6 +40,25 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
           }
         }
       }
+      if (
+        msg.body &&
+        !msg.isDeleted &&
+        /^https?:\/\/[^\s]+(\.gif(\?.*)?|giphy\.com\/|tenor\.com\/)/i.test(msg.body.trim())
+      ) {
+        items.push({
+          attachment: {
+            id: msg.id,
+            url: msg.body.trim(),
+            originalFilename: "animation.gif",
+            kind: "image",
+            mimeType: "image/gif",
+            sizeBytes: 0,
+            waveform: null,
+            durationMs: null,
+          },
+          message: msg,
+        });
+      }
     }
     return items;
   }, [messages]);
@@ -150,12 +169,15 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
                 <X size={17} />
               </Dialog.Close>
 
-              {/* Modal Header */}
-              <div className="mb-5 pr-10">
+              {/* Modal Header - Center Aligned */}
+              <div className="mx-auto mb-6 max-w-md text-center">
+                <div className="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_8px_20px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
+                  <ImageIcon size={22} />
+                </div>
                 <p className="text-[11px] font-extrabold uppercase tracking-widest text-accent">
                   Media & Shared Files
                 </p>
-                <Dialog.Title className="mt-0.5 text-2xl font-black tracking-tight text-foreground">
+                <Dialog.Title className="mt-1 text-2xl font-black tracking-tight text-foreground sm:text-3xl">
                   {title}
                 </Dialog.Title>
                 <Dialog.Description className="mt-1 text-xs text-muted-fg">
@@ -163,8 +185,8 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
                 </Dialog.Description>
               </div>
 
-              {/* Segmented Navigation Tabs */}
-              <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-border/70 bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1.5 shadow-inner">
+              {/* Segmented Navigation Tabs - Center Aligned */}
+              <div className="mx-auto grid w-full max-w-xl grid-cols-4 gap-1.5 rounded-2xl border border-border/70 bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1.5 shadow-inner">
                 <button
                   type="button"
                   onClick={() => setActiveTab("media")}
@@ -231,12 +253,21 @@ export function MediaGalleryDialog({ conversation, messages, open, onOpenChange 
                           onClick={() => openLightbox(idx)}
                           className="group relative aspect-square overflow-hidden rounded-2xl border border-border/70 bg-black/15 shadow-sm transition duration-200 hover:scale-[1.03] hover:border-accent hover:shadow-md active:scale-95"
                         >
-                          <img
-                            src={mediaUrl(item.attachment.url)}
-                            alt={item.attachment.originalFilename}
-                            className="size-full object-cover"
-                          />
-                          {item.attachment.kind === "video" && (
+                          {item.attachment.kind === "video" || item.attachment.url.endsWith(".mp4") || item.attachment.url.endsWith(".webm") || item.attachment.url.endsWith(".mov") ? (
+                            <video
+                              src={mediaUrl(item.attachment.url)}
+                              className="size-full object-cover pointer-events-none"
+                              preload="metadata"
+                              muted
+                            />
+                          ) : (
+                            <img
+                              src={mediaUrl(item.attachment.url)}
+                              alt={item.attachment.originalFilename}
+                              className="size-full object-cover"
+                            />
+                          )}
+                          {(item.attachment.kind === "video" || item.attachment.url.endsWith(".mp4") || item.attachment.url.endsWith(".webm")) && (
                             <div className="absolute right-2 top-2 grid size-6 place-items-center rounded-full bg-black/60 text-white shadow-sm">
                               <Video size={12} />
                             </div>

@@ -38,6 +38,7 @@ type Props = {
   onToggleSearch: () => void;
   onOpenMediaGallery: () => void;
   onOpenGroupDetails: () => void;
+  onOpenProfile?: () => void;
   onSetTimerOpen: (open: boolean) => void;
   onSetDisappearingTimer: (seconds: number) => void;
   onUpdateState: (payload: Partial<Pick<Conversation, "isPinned" | "isMuted" | "isArchived">>, label: string) => void;
@@ -54,6 +55,7 @@ export function ConversationHeader({
   onToggleSearch,
   onOpenMediaGallery,
   onOpenGroupDetails,
+  onOpenProfile,
   onSetTimerOpen,
   onSetDisappearingTimer,
   onUpdateState,
@@ -63,6 +65,14 @@ export function ConversationHeader({
     conversation.type === "group"
       ? conversation.title ?? "Untitled group"
       : conversation.counterpart?.displayName ?? "Private conversation";
+
+  const handleHeaderClick = () => {
+    if (conversation.type === "direct" && onOpenProfile) {
+      onOpenProfile();
+    } else {
+      onOpenMediaGallery();
+    }
+  };
 
   return (
     <header className="relative z-[100] flex h-[72px] shrink-0 items-center justify-between border-b border-border bg-[color-mix(in_oklch,var(--surface)_80%,transparent)] px-3 backdrop-blur-3xl sm:h-[76px] sm:px-6">
@@ -77,7 +87,7 @@ export function ConversationHeader({
         </Link>
         <button
           type="button"
-          onClick={onOpenMediaGallery}
+          onClick={handleHeaderClick}
           className="flex min-w-0 items-center gap-3 text-left transition hover:opacity-90 active:scale-[0.99]"
           aria-label="Open conversation info and media gallery"
         >

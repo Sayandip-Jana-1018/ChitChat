@@ -313,13 +313,13 @@ export function ConversationComposer({
               </button>
 
               {showEmojiPicker && (
-                <div className="glass-emoji-wrapper absolute bottom-[110%] left-0 z-50 overflow-hidden rounded-[1.5rem] shadow-[0_24px_70px_var(--glass-shadow)] animate-in fade-in slide-in-from-bottom-4">
+                <div className="glass-emoji-wrapper absolute bottom-[115%] left-0 z-50 overflow-hidden rounded-[2rem] border border-[color-mix(in_oklch,var(--border)_75%,white)] bg-[color-mix(in_oklch,var(--surface-strong)_96%,transparent)] p-1.5 shadow-[0_32px_90px_var(--glass-shadow)] backdrop-blur-[48px] animate-in fade-in slide-in-from-bottom-3">
                   <EmojiPicker
                     onEmojiClick={(emoji) => onSelectEmoji(emoji.emoji)}
                     autoFocusSearch={false}
                     theme={"auto" as any}
-                    width={340}
-                    height={320}
+                    width={350}
+                    height={330}
                     lazyLoadEmojis
                   />
                 </div>

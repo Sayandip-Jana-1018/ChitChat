@@ -102,13 +102,18 @@ class UserSettingsUpdate(AppModel):
     def _check_hex(cls, value: str | None) -> str | None:
         if value is None:
             return None
-        candidate = value.strip()
-        if not HEX_COLOR_PATTERN.match(candidate):
-            raise ValueError("Accent colour must be a 6-digit hex value such as #3A6FF7.")
-        return candidate.upper()
+        if not HEX_COLOR_PATTERN.match(value):
+            raise ValueError("Accent color must be a 6-character hex string, e.g. #0F766E.")
+        return value.upper()
 
     @model_validator(mode="after")
     def _require_at_least_one_field(self) -> UserSettingsUpdate:
         if not self.model_dump(exclude_unset=True):
             raise ValueError("Provide at least one setting to update.")
         return self
+
+
+class UserReport(AppModel):
+    reason: str = Field(min_length=1, max_length=128)
+    details: str | None = Field(default=None, max_length=1000)
+    block_user: bool = Field(default=False)

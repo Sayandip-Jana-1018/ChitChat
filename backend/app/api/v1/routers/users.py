@@ -6,13 +6,16 @@ from fastapi import APIRouter, Query
 
 from app.core.deps import CurrentUser, DbSession
 from app.repositories.user_repo import UserRepository
+from app.schemas.common import OkResponse
 from app.schemas.user import (
     UserMe,
     UserPublic,
+    UserReport,
     UserSettingsRead,
     UserSettingsUpdate,
     UserUpdate,
 )
+from app.services.contact_service import ContactService
 from app.services.serializers import serialize_me, serialize_settings, serialize_user
 from app.services.user_service import UserService
 from app.realtime.connection_manager import manager
@@ -81,3 +84,16 @@ async def search_users(
 async def get_user(user_id: str, user: CurrentUser, db: DbSession) -> UserPublic:
     found = await UserService(db).get_or_404(user_id)
     return serialize_user(found, viewer_id=user.id)
+
+
+@router.post("/{user_id}/report", response_model=OkResponse, summary="Report a user")
+async def report_user(
+    user_id: str,
+    payload: UserReport,
+    user: CurrentUser,
+    db: DbSession,
+) -> OkResponse:
+    target = await UserService(db).get_or_404(user_id)
+    if payload.block_user:
+        await ContactService(db).set_blocked(owner_id=user.id, user_id=target.id, blocked=True)
+    return OkResponse()

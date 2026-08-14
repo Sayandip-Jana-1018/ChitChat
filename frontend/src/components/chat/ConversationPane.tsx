@@ -14,6 +14,8 @@ import { GroupDetailsDialog } from "./GroupDetailsDialog";
 import { ForwardMessageDialog } from "./ForwardMessageDialog";
 import { MediaGalleryDialog } from "./MediaGalleryDialog";
 import { LightboxViewer, type LightboxMedia } from "./LightboxViewer";
+import { ContactProfileDialog } from "./ContactProfileDialog";
+import { DeleteMessageDialog } from "./DeleteMessageDialog";
 
 type MessagePage = { items: Message[]; hasMore: boolean; nextCursor: string | null };
 type Contact = { id: string; user: User; nickname: string | null; isBlocked: boolean };
@@ -48,6 +50,8 @@ export function ConversationPane() {
   const [savingTimer, setSavingTimer] = useState(false);
   const [groupDetailsOpen, setGroupDetailsOpen] = useState(false);
   const [mediaGalleryOpen, setMediaGalleryOpen] = useState(false);
+  const [contactProfileOpen, setContactProfileOpen] = useState(false);
+  const [deletingTarget, setDeletingTarget] = useState<{ message: Message; scope: "me" | "everyone" } | null>(null);
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [updatingState, setUpdatingState] = useState<string | null>(null);
@@ -111,6 +115,17 @@ export function ConversationPane() {
             });
           }
         }
+      }
+      if (
+        msg.body &&
+        !msg.isDeleted &&
+        /^https?:\/\/[^\s]+(\.gif(\?.*)?|giphy\.com\/|tenor\.com\/)/i.test(msg.body.trim())
+      ) {
+        list.push({
+          url: msg.body.trim(),
+          originalFilename: "animation.gif",
+          kind: "image",
+        });
       }
     }
     return list;
@@ -572,25 +587,23 @@ export function ConversationPane() {
     setDraft(message.body);
   }
 
-  async function deleteMessage(message: Message, scope: "me" | "everyone") {
-    if (!window.confirm(scope === "everyone" ? "Delete this message for everyone?" : "Delete this message from your view?"))
-      return;
+  function deleteMessage(message: Message, scope: "me" | "everyone") {
+    setDeletingTarget({ message, scope });
+  }
+
+  async function confirmDeleteMessage(message: Message, scope: "me" | "everyone") {
     setError(null);
-    try {
-      await api(`/messages/${message.id}?scope=${scope}`, { method: "DELETE" });
-      setMessages((current) =>
-        scope === "me"
-          ? current.filter((item) => item.id !== message.id)
-          : current.map((item) => (item.id === message.id ? { ...item, isDeleted: true, body: null, attachments: [] } : item))
-      );
-      if (editingMessage?.id === message.id) {
-        setEditingMessage(null);
-        setDraft("");
-      }
-      window.dispatchEvent(new Event("vellum:conversationschanged"));
-    } catch (cause) {
-      setError((cause as ApiError).message);
+    await api(`/messages/${message.id}?scope=${scope}`, { method: "DELETE" });
+    setMessages((current) =>
+      scope === "me"
+        ? current.filter((item) => item.id !== message.id)
+        : current.map((item) => (item.id === message.id ? { ...item, isDeleted: true, body: null, attachments: [] } : item))
+    );
+    if (editingMessage?.id === message.id) {
+      setEditingMessage(null);
+      setDraft("");
     }
+    window.dispatchEvent(new Event("vellum:conversationschanged"));
   }
 
   async function setDisappearingTimer(seconds: number) {
@@ -703,6 +716,7 @@ export function ConversationPane() {
         }}
         onOpenMediaGallery={() => setMediaGalleryOpen(true)}
         onOpenGroupDetails={() => setGroupDetailsOpen(true)}
+        onOpenProfile={() => setContactProfileOpen(true)}
         onSetTimerOpen={setTimerOpen}
         onSetDisappearingTimer={setDisappearingTimer}
         onUpdateState={updateConversationState}
@@ -857,6 +871,25 @@ export function ConversationPane() {
         message={forwardingMessage}
         open={!!forwardingMessage}
         onOpenChange={(open) => !open && setForwardingMessage(null)}
+      />
+
+      {/* Contact Profile Dialog */}
+      <ContactProfileDialog
+        user={conversation.type === "direct" ? conversation.counterpart ?? null : null}
+        open={contactProfileOpen}
+        onOpenChange={setContactProfileOpen}
+        onUpdated={() => {
+          window.dispatchEvent(new Event("vellum:conversationschanged"));
+        }}
+      />
+
+      {/* Delete Message Confirmation Dialog */}
+      <DeleteMessageDialog
+        message={deletingTarget?.message ?? null}
+        scope={deletingTarget?.scope ?? null}
+        open={!!deletingTarget}
+        onOpenChange={(op) => !op && setDeletingTarget(null)}
+        onConfirm={confirmDeleteMessage}
       />
 
       {/* Fullscreen Media Lightbox Viewer */}
