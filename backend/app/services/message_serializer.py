@@ -98,7 +98,58 @@ def _serialize_quote(original: Message | None) -> QuotedMessage | None:
     )
 
 
-def serialize_message(message: Message, *, viewer_id: str) -> MessageRead:
+import json
+
+
+def serialize_poll_data(raw_body: str | None, votes: list | None, viewer_id: str) -> dict | None:
+    if not raw_body:
+        return None
+    try:
+        data = json.loads(raw_body)
+        question = data.get("question", "")
+        raw_options = data.get("options", [])
+        vote_list = votes or []
+        total_votes = len(vote_list)
+
+        counts: dict[int, int] = {}
+        my_votes: set[int] = set()
+        for v in vote_list:
+            opt_idx = getattr(v, "option_index", None)
+            u_id = getattr(v, "user_id", None)
+            if opt_idx is not None:
+                counts[opt_idx] = counts.get(opt_idx, 0) + 1
+                if u_id == viewer_id:
+                    my_votes.add(opt_idx)
+
+        options = []
+        for idx, opt_text in enumerate(raw_options):
+            count = counts.get(idx, 0)
+            percentage = round((count / total_votes * 100)) if total_votes > 0 else 0
+            options.append({
+                "index": idx,
+                "text": opt_text,
+                "votes": count,
+                "votedByMe": idx in my_votes,
+                "percentage": percentage,
+            })
+
+        return {
+            "question": question,
+            "options": options,
+            "totalVotes": total_votes,
+        }
+    except Exception:
+        return None
+
+
+def serialize_message(
+    message: Message,
+    *,
+    viewer_id: str,
+    is_pinned: bool = False,
+    is_starred: bool = False,
+    poll_votes: list | None = None,
+) -> MessageRead:
     """Render a message for one viewer.
 
     Deleted-for-everyone messages are returned as tombstones with all content
@@ -108,6 +159,10 @@ def serialize_message(message: Message, *, viewer_id: str) -> MessageRead:
     """
     deleted = message.deleted_for_everyone
     status, read_count, delivered_count, recipient_count = _aggregate_status(message, viewer_id)
+
+    poll_data = None
+    if message.type == MessageType.POLL and not deleted:
+        poll_data = serialize_poll_data(message.body, poll_votes, viewer_id)
 
     return MessageRead(
         id=message.id,
@@ -139,6 +194,9 @@ def serialize_message(message: Message, *, viewer_id: str) -> MessageRead:
         delivered_count=delivered_count,
         recipient_count=recipient_count,
         client_nonce=message.client_nonce,
+        is_pinned=is_pinned,
+        is_starred=is_starred,
+        poll=poll_data,
     )
 
 

@@ -115,6 +115,10 @@ class MessageRead(ResponseModel):
     # Echoed back so an optimistic bubble can be reconciled with the server row.
     client_nonce: str | None = None
 
+    is_pinned: bool = False
+    is_starred: bool = False
+    poll: dict | None = None
+
 
 class MessageCreate(AppModel):
     body: str | None = Field(default=None, max_length=MAX_BODY_LENGTH)
@@ -146,6 +150,15 @@ class ReactionCreate(AppModel):
 class MessageForward(AppModel):
     message_ids: list[str] = Field(min_length=1, max_length=20)
     conversation_ids: list[str] = Field(min_length=1, max_length=20)
+
+
+class PollVoteRequest(AppModel):
+    option_index: int = Field(ge=0)
+
+
+class PollCreateRequest(AppModel):
+    question: str = Field(min_length=1, max_length=256)
+    options: list[str] = Field(min_length=2, max_length=10)
 
 
 class ReadReceiptRequest(AppModel):

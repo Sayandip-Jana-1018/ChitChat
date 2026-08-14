@@ -4,6 +4,7 @@ import {
   Expand,
   Grid,
   LayoutGrid,
+  Lock,
   Maximize2,
   Mic,
   MicOff,
@@ -21,6 +22,7 @@ import {
   Video as VideoIcon,
   VideoOff,
   Volume2,
+  Wifi,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -414,13 +416,20 @@ export function CallRoomOverlay({
             </div>
             <div className="flex items-center gap-2 text-[11px] text-white/70">
               <span className={`size-2 rounded-full ${isConnected ? "bg-[var(--online)] animate-pulse" : "bg-amber-400"}`} />
-              <span>
-                {isConnected
-                  ? `${formatDuration(durationSeconds)} · ${isPureVoiceMode ? "Voice Room" : isGroupCall ? "Group Video Call" : "HD Video Call"}`
-                  : isInitiator
-                  ? "Ringing…"
-                  : "Connecting…"}
+              <span className="font-mono">{formatDuration(durationSeconds)}</span>
+              <span>·</span>
+              <span className="flex items-center gap-1">
+                <Lock size={10} className="text-emerald-400" />
+                {isPureVoiceMode ? "Encrypted Voice" : isGroupCall ? "Group Video" : "HD Video"}
               </span>
+              {isConnected && (
+                <>
+                  <span>·</span>
+                  <span className="flex items-center gap-1 text-[10px] text-emerald-400 font-semibold">
+                    <Wifi size={10} /> HD
+                  </span>
+                </>
+              )}
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 
 import { ChangeEvent, FormEvent, RefObject } from "react";
 import {
+  BarChart2,
   FileText,
   Image as ImageIcon,
   LoaderCircle,
@@ -18,11 +19,13 @@ import {
 import type { Attachment, Message } from "@/lib/api";
 import { StickerPicker } from "./StickerPicker";
 import { GifPicker } from "./GifPicker";
+import { PollCreatorDialog } from "./PollCreatorDialog";
 import dynamic from "next/dynamic";
 
 const EmojiPicker = dynamic(() => import("emoji-picker-react"), { ssr: false });
 
 type Props = {
+  conversationId: string;
   draft: string;
   blockedByMe: boolean;
   sending: boolean;
@@ -59,6 +62,7 @@ type Props = {
 };
 
 export function ConversationComposer({
+  conversationId,
   draft,
   blockedByMe,
   sending,
@@ -255,6 +259,22 @@ export function ConversationComposer({
             >
               <Paperclip size={20} />
             </button>
+
+            {/* Poll creator */}
+            <PollCreatorDialog
+              conversationId={conversationId}
+              trigger={
+                <button
+                  type="button"
+                  disabled={uploading || blockedByMe || !!editingMessage}
+                  aria-label="Create a poll"
+                  title="Create a Poll"
+                  className="grid size-9 shrink-0 place-items-center rounded-[1rem] text-muted-fg transition hover:bg-[var(--surface)] hover:text-accent disabled:opacity-45 sm:size-10"
+                >
+                  <BarChart2 size={19} />
+                </button>
+              }
+            />
 
             {/* Stickers, GIFs, Emojis Tray */}
             <div className="relative flex shrink-0 items-center" ref={emojiPickerRef}>

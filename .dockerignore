@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+node_modules
+.next
+dist
+build
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+coverage
+*.log
+vellum.db*

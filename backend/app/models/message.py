@@ -17,6 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.utils import utcnow
 from app.db.base import Base, Timestamped, ULIDPrimaryKey
 from app.db.types import str_enum
 from app.models.enums import MessageType, ReceiptStatus, SystemEvent
@@ -199,3 +200,56 @@ class MessageMention(Base, ULIDPrimaryKey):
 
     message: Mapped[Message] = relationship(back_populates="mentions")
     user: Mapped[User] = relationship(lazy="joined")
+
+
+class PinnedMessage(Base, ULIDPrimaryKey):
+    """A message pinned in a conversation."""
+
+    __tablename__ = "pinned_messages"
+    __table_args__ = (UniqueConstraint("conversation_id", "message_id"),)
+
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), index=True
+    )
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), index=True
+    )
+    pinned_by_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    message: Mapped[Message] = relationship(lazy="joined")
+    pinned_by: Mapped[User] = relationship(lazy="joined")
+
+
+class StarredMessage(Base, ULIDPrimaryKey):
+    """A message bookmarked/starred by a user."""
+
+    __tablename__ = "starred_messages"
+    __table_args__ = (UniqueConstraint("user_id", "message_id"),)
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    message: Mapped[Message] = relationship(lazy="joined")
+    user: Mapped[User] = relationship(lazy="joined")
+
+
+class PollVote(Base, ULIDPrimaryKey):
+    """A vote on a poll message."""
+
+    __tablename__ = "poll_votes"
+    __table_args__ = (UniqueConstraint("message_id", "user_id"),)
+
+    message_id: Mapped[str] = mapped_column(
+        ForeignKey("messages.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    option_index: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+    message: Mapped[Message] = relationship(lazy="joined")
+    user: Mapped[User] = relationship(lazy="joined")
+

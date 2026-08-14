@@ -24,6 +24,9 @@ from app.models.message import (
     MessageMention,
     MessageReaction,
     MessageReceipt,
+    PinnedMessage,
+    PollVote,
+    StarredMessage,
 )
 from app.models.user import User, UserSettings
 
@@ -41,7 +44,10 @@ __all__ = [
     "MessageReaction",
     "MessageReceipt",
     "OtpCode",
+    "PinnedMessage",
+    "PollVote",
     "RefreshToken",
+    "StarredMessage",
     "User",
     "UserSettings",
 ]

@@ -101,6 +101,20 @@ export type GroupInvite = {
   createdAt: string;
   token: string | null;
 };
+export type PollOption = {
+  index: number;
+  text: string;
+  votes: number;
+  votedByMe: boolean;
+  percentage: number;
+};
+
+export type PollData = {
+  question: string;
+  options: PollOption[];
+  totalVotes: number;
+};
+
 export type Message = {
   id: string;
   conversationId: string;
@@ -112,6 +126,9 @@ export type Message = {
   isDeleted: boolean;
   clientNonce?: string | null;
   isEdited?: boolean;
+  isPinned?: boolean;
+  isStarred?: boolean;
+  poll?: PollData | null;
   replyTo?: { id: string; senderDisplayName: string | null; body: string | null; isDeleted: boolean } | null;
   attachments?: Attachment[];
   reactions?: ReactionSummary[];
@@ -120,5 +137,20 @@ export type Message = {
 export type Attachment = { id: string; kind: "image" | "video" | "audio" | "file"; url: string; originalFilename: string; mimeType: string; sizeBytes: number; width?: number | null; height?: number | null; durationMs?: number | null; waveform?: number[] | null };
 export type ReactionSummary = { emoji: string; count: number; reactedByMe: boolean; users: User[] };
 export type LinkPreview = { url: string; canonicalUrl?: string | null; title?: string | null; description?: string | null; imageUrl?: string | null; siteName?: string | null; status: "ok" | "failed" };
+
+export type CallLogItem = {
+  id: string;
+  conversationId: string;
+  conversationTitle: string;
+  conversationType: "direct" | "group";
+  avatarUrl: string | null;
+  caller: User | null;
+  callType: "audio" | "video";
+  isMissed: boolean;
+  isOutgoing: boolean;
+  durationFormatted: string;
+  durationSeconds: number;
+  createdAt: string;
+};
 
 export const mediaUrl = (path: string) => path.startsWith("http") ? path : `${API_BASE_URL.replace(/\/api\/v1$/, "")}${path}`;

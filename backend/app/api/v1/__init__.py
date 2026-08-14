@@ -7,7 +7,16 @@ forcing a coordinated frontend/backend release.
 
 from fastapi import APIRouter
 
-from app.api.v1.routers import auth, contacts, conversations, messages, search, uploads, users
+from app.api.v1.routers import (
+    auth,
+    calls,
+    contacts,
+    conversations,
+    messages,
+    search,
+    uploads,
+    users,
+)
 
 api_router = APIRouter(prefix="/api/v1")
 api_router.include_router(auth.router)
@@ -15,6 +24,7 @@ api_router.include_router(users.router)
 api_router.include_router(contacts.router)
 api_router.include_router(conversations.router)
 api_router.include_router(messages.router)
+api_router.include_router(calls.router)
 api_router.include_router(search.router)
 api_router.include_router(uploads.router)
 

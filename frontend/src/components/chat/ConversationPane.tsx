@@ -18,6 +18,8 @@ import { ContactProfileDialog } from "./ContactProfileDialog";
 import { DeleteMessageDialog } from "./DeleteMessageDialog";
 import { CallRingingDialog, type IncomingCall } from "./CallRingingDialog";
 import { CallRoomOverlay } from "./CallRoomOverlay";
+import { PinnedMessagesBanner } from "./PinnedMessagesBanner";
+import { StarredMessagesDialog } from "./StarredMessagesDialog";
 import { WebRTCManager, type CallParticipant, type CallType, type WebRTCSignalData } from "@/lib/webrtcManager";
 import { callSounds } from "@/lib/callSounds";
 
@@ -56,6 +58,8 @@ export function ConversationPane() {
   const [groupDetailsOpen, setGroupDetailsOpen] = useState(false);
   const [mediaGalleryOpen, setMediaGalleryOpen] = useState(false);
   const [contactProfileOpen, setContactProfileOpen] = useState(false);
+  const [starredMessagesOpen, setStarredMessagesOpen] = useState(false);
+  const [pinnedMessages, setPinnedMessages] = useState<Message[]>([]);
   const [deletingTarget, setDeletingTarget] = useState<{ message: Message; scope: "me" | "everyone" } | null>(null);
   const [forwardingMessage, setForwardingMessage] = useState<Message | null>(null);
   const [blockedByMe, setBlockedByMe] = useState(false);
@@ -170,6 +174,38 @@ export function ConversationPane() {
     }
   };
 
+  const handleTogglePin = async (msg: Message) => {
+    try {
+      if (msg.isPinned) {
+        await api(`/conversations/${conversationId}/pin/${msg.id}`, { method: "DELETE" });
+        setPinnedMessages((prev) => prev.filter((m) => m.id !== msg.id));
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, isPinned: false } : m)));
+      } else {
+        const updated = await api<Message>(`/conversations/${conversationId}/pin/${msg.id}`, { method: "POST" });
+        setPinnedMessages((prev) => [updated, ...prev.filter((m) => m.id !== msg.id)]);
+        setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, isPinned: true } : m)));
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleToggleStar = async (msg: Message) => {
+    try {
+      const res = await api<{ starred: boolean; messageId: string }>(`/messages/${msg.id}/star`, { method: "POST" });
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, isStarred: res.starred } : m)));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleScrollToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  };
+
   async function sendVoiceNote() {
     const resultPromise = stopRecording();
     if (!resultPromise) return;
@@ -232,15 +268,17 @@ export function ConversationPane() {
     async function loadConversation() {
       setLoading(true);
       try {
-        const [nextConversation, page, me] = await Promise.all([
+        const [nextConversation, page, me, pinned] = await Promise.all([
           api<Conversation>(`/conversations/${conversationId}`),
           api<MessagePage>(`/conversations/${conversationId}/messages`),
           api<User>("/auth/me"),
+          api<Message[]>(`/conversations/${conversationId}/pinned`).catch(() => []),
         ]);
         if (!active) return;
         setConversation(nextConversation);
         setMessages((page.items || []).filter((m) => !m.isDeleted));
         setViewer(me);
+        setPinnedMessages(pinned || []);
         setDraft(nextConversation.draftText ?? "");
         setError(null);
         api(`/conversations/${conversationId}/read`, { method: "POST" })
@@ -1105,6 +1143,18 @@ export function ConversationPane() {
         onToggleBlock={toggleBlock}
       />
 
+      {/* Pinned Messages Banner */}
+      <PinnedMessagesBanner
+        conversationId={conversationId}
+        pinnedMessages={pinnedMessages}
+        onUnpin={async (messageId) => {
+          await api(`/conversations/${conversationId}/pin/${messageId}`, { method: "DELETE" });
+          setPinnedMessages((prev) => prev.filter((m) => m.id !== messageId));
+          setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, isPinned: false } : m)));
+        }}
+        onScrollToMessage={handleScrollToMessage}
+      />
+
       {/* Modularized In-Conversation Search Bar */}
       <ConversationSearchBar
         open={searchOpen}
@@ -1156,6 +1206,8 @@ export function ConversationPane() {
                     onForward={setForwardingMessage}
                     onCopy={handleCopyMessage}
                     onOpenMedia={handleOpenMedia}
+                    onTogglePin={handleTogglePin}
+                    onToggleStar={handleToggleStar}
                     groupedWithPrevious={group.messages[index - 1]?.sender?.id === message.sender?.id}
                   />
                 );
@@ -1171,6 +1223,7 @@ export function ConversationPane() {
 
       {/* Modularized Message Composer */}
       <ConversationComposer
+        conversationId={conversationId}
         draft={draft}
         blockedByMe={blockedByMe}
         sending={sending}
@@ -1249,10 +1302,18 @@ export function ConversationPane() {
       />
 
       {/* Message Forwarding Dialog */}
-      <ForwardMessageDialog
-        message={forwardingMessage}
-        open={!!forwardingMessage}
-        onOpenChange={(open) => !open && setForwardingMessage(null)}
+      {forwardingMessage && (
+        <ForwardMessageDialog
+          message={forwardingMessage}
+          open={!!forwardingMessage}
+          onOpenChange={(open) => !open && setForwardingMessage(null)}
+        />
+      )}
+
+      {/* Starred Messages Drawer Dialog */}
+      <StarredMessagesDialog
+        open={starredMessagesOpen}
+        onOpenChange={setStarredMessagesOpen}
       />
 
       {/* Contact Profile Dialog */}

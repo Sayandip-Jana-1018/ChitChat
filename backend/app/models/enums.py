@@ -26,6 +26,7 @@ class MessageType(StrEnum):
     IMAGE = "image"
     FILE = "file"
     VOICE = "voice"
+    POLL = "poll"
     SYSTEM = "system"
 
 

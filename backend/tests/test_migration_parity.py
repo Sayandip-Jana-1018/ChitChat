@@ -72,5 +72,5 @@ def test_migration_matches_models(tmp_path: Path) -> None:
 
 
 def test_model_count_is_documented() -> None:
-    """The README and plan both state 15 tables; keep that claim honest."""
-    assert len(Base.metadata.sorted_tables) == 15
+    """Keep table count claim honest (18 models)."""
+    assert len(Base.metadata.sorted_tables) == 18

@@ -12,6 +12,8 @@ from app.schemas.message import (
     MessageForward,
     MessageRead,
     MessageUpdate,
+    PollCreateRequest,
+    PollVoteRequest,
     ReactionCreate,
 )
 from app.services.message_service import MessageService
@@ -35,6 +37,19 @@ async def forward_messages(
         conversation_ids=payload.conversation_ids,
         user_id=user.id,
     )
+
+
+@router.get(
+    "/starred",
+    response_model=list[MessageRead],
+    summary="List all starred/bookmarked messages for the user",
+)
+async def list_starred_messages(
+    user: CurrentUser,
+    db: DbSession,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> list[MessageRead]:
+    return await MessageService(db).list_starred(user_id=user.id, limit=limit)
 
 
 @router.get("/{message_id}", response_model=MessageRead, summary="Fetch a single message")
@@ -100,4 +115,29 @@ async def remove_reaction(
 ) -> MessageRead:
     return await MessageService(db).remove_reaction(
         message_id=message_id, user_id=user.id, emoji=emoji
+    )
+
+
+@router.post(
+    "/{message_id}/star",
+    summary="Toggle star/bookmark on a message",
+)
+async def toggle_star_message(
+    message_id: str, user: CurrentUser, db: DbSession
+) -> dict:
+    return await MessageService(db).toggle_star(
+        message_id=message_id, user_id=user.id
+    )
+
+
+@router.post(
+    "/{message_id}/poll/vote",
+    response_model=MessageRead,
+    summary="Vote on a poll option",
+)
+async def vote_poll(
+    message_id: str, payload: PollVoteRequest, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).vote_poll(
+        message_id=message_id, user_id=user.id, option_index=payload.option_index
     )

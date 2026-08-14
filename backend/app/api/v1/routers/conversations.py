@@ -20,7 +20,12 @@ from app.schemas.conversation import (
     GroupInviteCreate,
     GroupInviteRead,
 )
-from app.schemas.message import MessageCreate, MessageRead, ReadReceiptRequest
+from app.schemas.message import (
+    MessageCreate,
+    MessageRead,
+    PollCreateRequest,
+    ReadReceiptRequest,
+)
 from app.services.conversation_service import ConversationService
 from app.services.group_service import GroupService
 from app.services.group_invite_service import GroupInviteService
@@ -273,3 +278,58 @@ async def revoke_group_invite(
 )
 async def join_group_invite(token: str, user: CurrentUser, db: DbSession) -> ConversationRead:
     return await GroupInviteService(db).join(token=token, user_id=user.id)
+
+
+@router.post(
+    "/{conversation_id}/pin/{message_id}",
+    response_model=MessageRead,
+    summary="Pin a message in the conversation",
+)
+async def pin_message(
+    conversation_id: str, message_id: str, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).pin_message(
+        conversation_id=conversation_id, message_id=message_id, user_id=user.id
+    )
+
+
+@router.delete(
+    "/{conversation_id}/pin/{message_id}",
+    response_model=MessageRead,
+    summary="Unpin a message in the conversation",
+)
+async def unpin_message(
+    conversation_id: str, message_id: str, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).unpin_message(
+        conversation_id=conversation_id, message_id=message_id, user_id=user.id
+    )
+
+
+@router.get(
+    "/{conversation_id}/pinned",
+    response_model=list[MessageRead],
+    summary="List pinned messages in the conversation",
+)
+async def list_pinned_messages(
+    conversation_id: str, user: CurrentUser, db: DbSession
+) -> list[MessageRead]:
+    return await MessageService(db).list_pinned(
+        conversation_id=conversation_id, user_id=user.id
+    )
+
+
+@router.post(
+    "/{conversation_id}/poll",
+    response_model=MessageRead,
+    summary="Create a poll in the conversation",
+)
+async def create_poll(
+    conversation_id: str, payload: PollCreateRequest, user: CurrentUser, db: DbSession
+) -> MessageRead:
+    return await MessageService(db).create_poll(
+        conversation_id=conversation_id,
+        sender_id=user.id,
+        question=payload.question,
+        options=payload.options,
+    )

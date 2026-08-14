@@ -10,7 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import BadRequest, ErrorCode, Forbidden, NotFound
 from app.core.utils import utcnow
-from app.models import Conversation, Message
+from app.models import (
+    Conversation,
+    Message,
+    PinnedMessage,
+    PollVote,
+    StarredMessage,
+)
 from app.models.enums import ConversationType, MessageType, ReceiptStatus
 from app.realtime.connection_manager import manager
 from app.realtime.events import EventType, event
@@ -582,3 +588,215 @@ class MessageService:
                 userId=user_id,
             ),
         )
+
+    # ------------------------------------------------------------------
+    # Pinning
+    # ------------------------------------------------------------------
+    async def pin_message(
+        self, *, conversation_id: str, message_id: str, user_id: str
+    ) -> MessageRead:
+        await self.conversation_service.get_participant_or_403(conversation_id, user_id)
+        message = await self.get_visible_or_404(message_id, user_id)
+
+        from sqlalchemy import select, delete
+
+        existing = await self.db.execute(
+            select(PinnedMessage).where(
+                PinnedMessage.conversation_id == conversation_id,
+                PinnedMessage.message_id == message_id,
+            )
+        )
+        if existing.scalar_one_or_none() is None:
+            pin = PinnedMessage(
+                conversation_id=conversation_id,
+                message_id=message_id,
+                pinned_by_id=user_id,
+            )
+            self.db.add(pin)
+            await self.db.commit()
+
+        # Broadcast to conversation
+        for participant_id in await self.conversations.active_participant_ids(conversation_id):
+            await manager.send_to_user(
+                participant_id,
+                event(
+                    EventType.MESSAGE_UPDATED,
+                    message=serialize_message(message, viewer_id=participant_id, is_pinned=True).model_dump(
+                        by_alias=True, mode="json"
+                    ),
+                ),
+            )
+
+        return serialize_message(message, viewer_id=user_id, is_pinned=True)
+
+    async def unpin_message(
+        self, *, conversation_id: str, message_id: str, user_id: str
+    ) -> MessageRead:
+        await self.conversation_service.get_participant_or_403(conversation_id, user_id)
+        message = await self.get_visible_or_404(message_id, user_id)
+
+        from sqlalchemy import delete
+
+        await self.db.execute(
+            delete(PinnedMessage).where(
+                PinnedMessage.conversation_id == conversation_id,
+                PinnedMessage.message_id == message_id,
+            )
+        )
+        await self.db.commit()
+
+        # Broadcast to conversation
+        for participant_id in await self.conversations.active_participant_ids(conversation_id):
+            await manager.send_to_user(
+                participant_id,
+                event(
+                    EventType.MESSAGE_UPDATED,
+                    message=serialize_message(message, viewer_id=participant_id, is_pinned=False).model_dump(
+                        by_alias=True, mode="json"
+                    ),
+                ),
+            )
+
+        return serialize_message(message, viewer_id=user_id, is_pinned=False)
+
+    async def list_pinned(self, *, conversation_id: str, user_id: str) -> list[MessageRead]:
+        await self.conversation_service.get_participant_or_403(conversation_id, user_id)
+
+        from sqlalchemy import select, desc
+        from sqlalchemy.orm import selectinload
+
+        stmt = (
+            select(PinnedMessage)
+            .where(PinnedMessage.conversation_id == conversation_id)
+            .options(selectinload(PinnedMessage.message))
+            .order_by(desc(PinnedMessage.created_at))
+        )
+        res = await self.db.execute(stmt)
+        pinned_rows = res.scalars().all()
+
+        return [
+            serialize_message(row.message, viewer_id=user_id, is_pinned=True)
+            for row in pinned_rows
+            if row.message and not row.message.deleted_for_everyone
+        ]
+
+    # ------------------------------------------------------------------
+    # Starred Messages
+    # ------------------------------------------------------------------
+    async def toggle_star(self, *, message_id: str, user_id: str) -> dict:
+        message = await self.get_visible_or_404(message_id, user_id)
+
+        from sqlalchemy import select, delete
+
+        existing = await self.db.execute(
+            select(StarredMessage).where(
+                StarredMessage.user_id == user_id,
+                StarredMessage.message_id == message_id,
+            )
+        )
+        star = existing.scalar_one_or_none()
+        if star is not None:
+            await self.db.delete(star)
+            await self.db.commit()
+            return {"starred": False, "messageId": message_id}
+        else:
+            new_star = StarredMessage(user_id=user_id, message_id=message_id)
+            self.db.add(new_star)
+            await self.db.commit()
+            return {"starred": True, "messageId": message_id}
+
+    async def list_starred(self, *, user_id: str, limit: int = 50) -> list[MessageRead]:
+        from sqlalchemy import select, desc
+        from sqlalchemy.orm import selectinload
+
+        stmt = (
+            select(StarredMessage)
+            .where(StarredMessage.user_id == user_id)
+            .options(
+                selectinload(StarredMessage.message).selectinload(Message.sender),
+                selectinload(StarredMessage.message).selectinload(Message.attachments),
+                selectinload(StarredMessage.message).selectinload(Message.reactions),
+                selectinload(StarredMessage.message).selectinload(Message.mentions),
+                selectinload(StarredMessage.message).selectinload(Message.link_previews),
+            )
+            .order_by(desc(StarredMessage.created_at))
+            .limit(limit)
+        )
+        res = await self.db.execute(stmt)
+        rows = res.scalars().all()
+
+        return [
+            serialize_message(row.message, viewer_id=user_id, is_starred=True)
+            for row in rows
+            if row.message and not row.message.deleted_for_everyone
+        ]
+
+    # ------------------------------------------------------------------
+    # Interactive Polls
+    # ------------------------------------------------------------------
+    async def create_poll(
+        self,
+        *,
+        conversation_id: str,
+        sender_id: str,
+        question: str,
+        options: list[str],
+    ) -> MessageRead:
+        import json
+
+        body = json.dumps({"question": question, "options": options})
+        message = await self.send(
+            conversation_id=conversation_id,
+            sender_id=sender_id,
+            payload=MessageCreate(body=body, type=MessageType.POLL),
+        )
+        return message
+
+    async def vote_poll(
+        self, *, message_id: str, user_id: str, option_index: int
+    ) -> MessageRead:
+        message = await self.get_visible_or_404(message_id, user_id)
+        if message.type != MessageType.POLL:
+            raise BadRequest("Message is not a poll.")
+
+        from sqlalchemy import select, delete
+
+        existing_stmt = select(PollVote).where(
+            PollVote.message_id == message_id,
+            PollVote.user_id == user_id,
+        )
+        existing = (await self.db.execute(existing_stmt)).scalar_one_or_none()
+
+        if existing and existing.option_index == option_index:
+            # Unvote
+            await self.db.delete(existing)
+        elif existing:
+            # Change vote
+            existing.option_index = option_index
+        else:
+            # New vote
+            vote = PollVote(message_id=message_id, user_id=user_id, option_index=option_index)
+            self.db.add(vote)
+
+        await self.db.commit()
+
+        # Load all votes for this poll
+        votes_stmt = select(PollVote).where(PollVote.message_id == message_id)
+        votes = (await self.db.execute(votes_stmt)).scalars().all()
+
+        stored = await self.messages.get(message_id)
+        assert stored is not None
+
+        # Broadcast update to conversation
+        for participant_id in await self.conversations.active_participant_ids(message.conversation_id):
+            await manager.send_to_user(
+                participant_id,
+                event(
+                    EventType.MESSAGE_UPDATED,
+                    message=serialize_message(
+                        stored, viewer_id=participant_id, poll_votes=list(votes)
+                    ).model_dump(by_alias=True, mode="json"),
+                ),
+            )
+
+        return serialize_message(stored, viewer_id=user_id, poll_votes=list(votes))

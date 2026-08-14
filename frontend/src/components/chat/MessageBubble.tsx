@@ -3,10 +3,11 @@
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
 import { useState } from "react";
-import { Check, CheckCheck, FileText, Phone, PhoneMissed, Video, Info } from "lucide-react";
+import { Check, CheckCheck, FileText, Info, Phone, PhoneMissed, Pin, Star, Video } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
 import { MessageTools } from "./MessageTools";
+import { PollCard } from "./PollCard";
 import { ALL_STICKER_GLYPHS } from "./StickerPicker";
 
 type Props = {
@@ -21,6 +22,8 @@ type Props = {
   onForward: (message: Message) => void;
   onCopy: (message: Message) => void;
   onOpenMedia: (attachment: Attachment) => void;
+  onTogglePin?: (message: Message) => void;
+  onToggleStar?: (message: Message) => void;
 };
 
 function formatBytes(bytes?: number | null) {
@@ -43,6 +46,8 @@ export function MessageBubble({
   onForward,
   onCopy,
   onOpenMedia,
+  onTogglePin,
+  onToggleStar,
 }: Props) {
   const [isMobileActive, setIsMobileActive] = useState(false);
 
@@ -121,6 +126,8 @@ export function MessageBubble({
             onDelete={onDelete}
             onForward={onForward}
             onCopy={onCopy}
+            onTogglePin={onTogglePin}
+            onToggleStar={onToggleStar}
           />
         </div>
       )}
@@ -150,7 +157,10 @@ export function MessageBubble({
           </div>
         )}
 
-        {sticker ? (
+        {/* Poll Message */}
+        {message.type === "poll" || message.poll ? (
+          <PollCard message={message} mine={mine} />
+        ) : sticker ? (
           <p aria-label="Sticker" className="py-1 text-5xl leading-none drop-shadow-sm select-none">
             {sticker}
           </p>
@@ -226,18 +236,20 @@ export function MessageBubble({
                   download={attachment.originalFilename}
                   target="_blank"
                   rel="noreferrer"
-                  className={`flex items-center gap-3 rounded-xl border p-2.5 transition ${
+                  className={`flex items-center gap-3 rounded-xl border p-3 transition ${
                     mine
-                      ? "border-[color-mix(in_oklch,var(--accent-fg)_35%,transparent)] bg-white/10 hover:bg-white/20"
-                      : "border-border bg-[var(--surface)] hover:border-accent"
+                      ? "border-[color-mix(in_oklch,var(--accent-fg)_35%,transparent)] bg-[color-mix(in_oklch,var(--accent-strong)_20%,transparent)]"
+                      : "border-border bg-[var(--surface)]"
                   }`}
                 >
-                  <div className="grid size-9 place-items-center rounded-lg bg-[var(--accent-soft)] text-accent shadow-sm">
+                  <div className={`grid size-9 place-items-center rounded-lg ${mine ? "bg-accent-fg/20" : "bg-accent/20"}`}>
                     <FileText size={18} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-xs font-bold leading-tight">{attachment.originalFilename}</p>
-                    <p className="mt-0.5 text-[11px] opacity-75">{formatBytes(attachment.sizeBytes)}</p>
+                    <p className="truncate text-xs font-bold">{attachment.originalFilename}</p>
+                    <p className={`text-[10px] ${mine ? "text-accent-fg/80" : "text-muted-fg"}`}>
+                      {formatBytes(attachment.sizeBytes)}
+                    </p>
                   </div>
                 </a>
               )
@@ -286,7 +298,13 @@ export function MessageBubble({
               </a>
             ))}
 
-        <footer className={`mt-1 flex items-center justify-end gap-1 text-[10px] ${accentText}`}>
+        <footer className={`mt-1 flex items-center justify-end gap-1.5 text-[10px] ${accentText}`}>
+          {message.isStarred && (
+            <Star size={11} className="text-amber-400 fill-amber-400 drop-shadow-sm" />
+          )}
+          {message.isPinned && (
+            <Pin size={11} className="text-accent fill-accent drop-shadow-sm" />
+          )}
           <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
           {message.isEdited && <span>edited</span>}
           {mine &&
@@ -329,6 +347,8 @@ export function MessageBubble({
             onDelete={onDelete}
             onForward={onForward}
             onCopy={onCopy}
+            onTogglePin={onTogglePin}
+            onToggleStar={onToggleStar}
           />
         </div>
       )}

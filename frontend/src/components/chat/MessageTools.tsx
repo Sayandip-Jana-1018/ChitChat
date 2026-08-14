@@ -1,7 +1,17 @@
 "use client";
 
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
-import { Copy, Forward, MoreHorizontal, Pencil, Reply, SmilePlus, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Forward,
+  MoreHorizontal,
+  Pencil,
+  Pin,
+  Reply,
+  SmilePlus,
+  Star,
+  Trash2,
+} from "lucide-react";
 import type { Message } from "@/lib/api";
 
 type Props = {
@@ -14,6 +24,8 @@ type Props = {
   onDelete: (message: Message, scope: "me" | "everyone") => void;
   onForward: (message: Message) => void;
   onCopy: (message: Message) => void;
+  onTogglePin?: (message: Message) => void;
+  onToggleStar?: (message: Message) => void;
 };
 
 const QUICK_EMOJIS = ["❤️", "👍", "😂", "😮", "😢", "🙏", "🔥", "🎉"];
@@ -28,6 +40,8 @@ export function MessageTools({
   onDelete,
   onForward,
   onCopy,
+  onTogglePin,
+  onToggleStar,
 }: Props) {
   return (
     <div
@@ -114,6 +128,24 @@ export function MessageTools({
               >
                 <Copy size={14} className="text-muted-fg" />
                 Copy text
+              </DropdownMenu.Item>
+            )}
+            {onToggleStar && (
+              <DropdownMenu.Item
+                onSelect={() => onToggleStar(message)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none transition data-[highlighted]:bg-[var(--accent-soft)]"
+              >
+                <Star size={14} className={message.isStarred ? "text-amber-400 fill-amber-400" : "text-muted-fg"} />
+                {message.isStarred ? "Unstar message" : "Star message"}
+              </DropdownMenu.Item>
+            )}
+            {onTogglePin && (
+              <DropdownMenu.Item
+                onSelect={() => onTogglePin(message)}
+                className="flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none transition data-[highlighted]:bg-[var(--accent-soft)]"
+              >
+                <Pin size={14} className={message.isPinned ? "text-accent fill-accent" : "text-muted-fg"} />
+                {message.isPinned ? "Unpin from chat" : "Pin to chat"}
               </DropdownMenu.Item>
             )}
             <DropdownMenu.Item

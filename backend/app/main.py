@@ -42,17 +42,22 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     logger.info("Vellum starting in %s mode", settings.ENVIRONMENT)
 
-    # Clean up any legacy soft-deleted messages so they never linger in database queries
+    # Initialize tables and clean up any legacy soft-deleted messages
     if not settings.is_testing:
         try:
             from sqlalchemy import delete
-            from app.db.session import SessionFactory
+            from app.db.base import Base
+            from app.db.session import SessionFactory, engine
             from app.models.message import Message
+
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+
             async with SessionFactory() as db:
                 await db.execute(delete(Message).where(Message.deleted_for_everyone == True))
                 await db.commit()
         except Exception as e:
-            logger.warning("Startup message cleanup skipped: %s", e)
+            logger.warning("Startup database check skipped: %s", e)
 
     # Not started under test: the sweeper is a destructive background job, and a
     # test that merely boots the app should never mutate a database or delete
@@ -117,6 +122,7 @@ def create_app() -> FastAPI:
     _register_exception_handlers(app)
 
     @app.get("/health", tags=["meta"], summary="Liveness probe")
+    @app.get("/api/v1/health", tags=["meta"], summary="Liveness probe")
     async def health() -> dict[str, str]:
         return {"status": "ok", "environment": settings.ENVIRONMENT}
 
