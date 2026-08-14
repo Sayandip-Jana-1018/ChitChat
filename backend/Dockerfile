@@ -15,8 +15,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application source
 COPY . .
 
-# Ensure upload directory exists
-RUN mkdir -p uploads
+# Ensure upload and database directories exist
+RUN mkdir -p uploads data
 
 # Expose backend port
 EXPOSE 8000

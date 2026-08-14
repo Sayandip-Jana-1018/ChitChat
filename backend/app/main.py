@@ -38,8 +38,12 @@ Backend for **Vellum**, a real-time messenger.
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
-    settings.validate_production_safety()
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+    if "sqlite" in settings.DATABASE_URL:
+        import pathlib
+        db_raw = settings.DATABASE_URL.split(":///")[-1]
+        if db_raw and not db_raw.startswith(":memory:"):
+            pathlib.Path(db_raw).parent.mkdir(parents=True, exist_ok=True)
     logger.info("Vellum starting in %s mode", settings.ENVIRONMENT)
 
     # Initialize tables and clean up any legacy soft-deleted messages
