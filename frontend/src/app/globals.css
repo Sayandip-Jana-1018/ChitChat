@@ -1,7 +1,8 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-playfair);
+  /* The interface runs on the grotesque; the serif is opt-in via .font-display. */
+  --font-sans: var(--font-ui);
   --font-serif: var(--font-playfair);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
@@ -43,6 +44,67 @@
   --glass-toplight: oklch(1 0 0 / 0.8);
   --glass-shadow: oklch(0.25 0 0 / 0.12);
   --field-shadow: inset 0 1px 0 var(--glass-toplight);
+
+  /* ---- Design tokens (v2) ------------------------------------------------
+     One source of truth for the values components used to improvise. If a value
+     appears in two places, it lives here. */
+
+  /* Elevation: layered contact + ambient shadows read as real depth, where a
+     single wide blur reads as fog. Both derive from the theme-aware
+     --glass-shadow, so they adapt to light/dark automatically. */
+  --sh-contact: color-mix(in oklch, var(--glass-shadow) 72%, transparent);
+  --sh-ambient: color-mix(in oklch, var(--glass-shadow) 42%, transparent);
+  --shadow-1: 0 1px 2px var(--sh-contact), 0 2px 8px var(--sh-ambient);
+  --shadow-2: 0 2px 4px var(--sh-contact), 0 8px 24px var(--sh-ambient);
+  --shadow-3: 0 4px 10px var(--sh-contact), 0 16px 48px var(--sh-ambient);
+  --shadow-4: 0 8px 18px var(--sh-contact), 0 30px 80px var(--sh-ambient);
+  --shadow-accent: 0 10px 30px color-mix(in oklch, var(--accent) 34%, transparent);
+
+  /* Glass tiers: one blur per elevation, saturation fixed across all of them so
+     surfaces feel like one material. Mobile blur is dialled down in a media
+     query below -- stacked backdrop-filter is the most expensive thing a phone
+     GPU can be asked for. */
+  --glass-blur-1: 20px;
+  --glass-blur-2: 32px;
+  --glass-blur-3: 48px;
+  --glass-sat: 1.3;
+
+  /* Radius steps. */
+  --radius-xs: 0.5rem;
+  --radius-sm: 0.75rem;
+  --radius-md: 1rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.5rem;
+  --radius-2xl: 2rem;
+
+  /* Tracking tightens as type grows -- that is what makes big text look drawn
+     rather than stretched. */
+  --tracking-display: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-body: 0;
+  --tracking-caption: 0.01em;
+  --tracking-overline: 0.18em;
+
+  /* Motion. Standard for most UI, out-quart for surfaces settling, spring for
+     playful micro-interactions. Durations stay short -- premium reads as crisp,
+     not slow. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-instant: 80ms;
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 360ms;
+
+  /* Safe areas: defined once, consumed by the composer, sheets, call controls
+     and toasts. Zero on non-notched devices. */
+  --safe-t: env(safe-area-inset-top);
+  --safe-r: env(safe-area-inset-right);
+  --safe-b: env(safe-area-inset-bottom);
+  --safe-l: env(safe-area-inset-left);
+
+  /* Minimum comfortable touch target (Apple HIG 44px / Material 48dp). */
+  --tap-min: 2.75rem;
 }
 
 [data-theme="dark"] {
@@ -73,14 +135,35 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-playfair), serif;
+  font-family: var(--font-ui), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
-  letter-spacing: 0.01em;
-  line-height: 1.55;
+  line-height: 1.5;
+  letter-spacing: var(--tracking-body);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 ::selection { background: var(--accent-soft); color: var(--foreground); }
+
+/* The serif, applied deliberately to brand moments: wordmark, hero, empty-state
+   headlines, call-screen names. Tightened tracking is what makes large Playfair
+   look composed rather than default. */
+.font-display {
+  font-family: var(--font-playfair), ui-serif, Georgia, serif;
+  letter-spacing: var(--tracking-display);
+}
+.font-display-tight { letter-spacing: var(--tracking-heading); }
+
+/* Tabular figures stop timestamps, unread counts, call timers and poll
+   percentages from jittering as digits change width. */
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+/* Overline: the small, wide, uppercase label. Replaces ad-hoc tracking-[.46em]. */
+.text-overline {
+  letter-spacing: var(--tracking-overline);
+  text-transform: uppercase;
+}
 
 .vellum-backdrop {
   background:
@@ -97,11 +180,11 @@ button { cursor: pointer; }
   position: relative;
   overflow: hidden;
   border: 1px solid var(--glass-border);
-  border-radius: 1.5rem;
+  border-radius: var(--radius-xl);
   background: var(--elev-1);
-  box-shadow: 0 20px 52px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight);
-  backdrop-filter: blur(28px) saturate(1.25);
-  -webkit-backdrop-filter: blur(28px) saturate(1.25);
+  box-shadow: var(--shadow-3), inset 0 1px 0 var(--glass-toplight);
+  backdrop-filter: blur(var(--glass-blur-2)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-2)) saturate(var(--glass-sat));
 }
 .glass-panel::before {
   content: ""; position: absolute; inset: 0 0 auto; height: 44%; pointer-events: none;
@@ -132,9 +215,9 @@ button { cursor: pointer; }
   border: 1px solid var(--glass-border);
   border-radius: 1.5rem;
   background: color-mix(in oklch, var(--elev-3) 97%, var(--background));
-  box-shadow: 0 28px 78px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight);
-  backdrop-filter: blur(56px) saturate(1.42);
-  -webkit-backdrop-filter: blur(56px) saturate(1.42);
+  box-shadow: var(--shadow-4), inset 0 1px 0 var(--glass-toplight);
+  backdrop-filter: blur(var(--glass-blur-3)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-3)) saturate(var(--glass-sat));
 }
 .timer-menu::before {
   content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
@@ -146,9 +229,9 @@ button { cursor: pointer; }
   overflow: hidden;
   border: 1px solid var(--glass-border);
   background: color-mix(in oklch, var(--elev-2) 70%, transparent);
-  box-shadow: 0 20px 52px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight);
-  backdrop-filter: blur(42px) saturate(1.3);
-  -webkit-backdrop-filter: blur(42px) saturate(1.3);
+  box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-toplight);
+  backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
+  -webkit-backdrop-filter: blur(var(--glass-blur-1)) saturate(var(--glass-sat));
 }
 .liquid-sidebar { border-radius: 1.75rem; }
 .liquid-reading {
@@ -181,9 +264,9 @@ button { cursor: pointer; }
   border: 1px solid var(--glass-border);
   border-radius: 1.75rem;
   background: color-mix(in oklch, var(--background) 96%, var(--surface));
-  box-shadow: 0 28px 80px var(--glass-shadow), inset 0 1px 0 var(--glass-toplight), inset 0 0 0 1px color-mix(in oklch, var(--background) 18%, transparent);
-  backdrop-filter: blur(64px) saturate(1.5) brightness(1.06);
-  -webkit-backdrop-filter: blur(64px) saturate(1.5) brightness(1.06);
+  box-shadow: var(--shadow-4), inset 0 1px 0 var(--glass-toplight), inset 0 0 0 1px color-mix(in oklch, var(--background) 18%, transparent);
+  backdrop-filter: blur(var(--glass-blur-3)) saturate(var(--glass-sat)) brightness(1.06);
+  -webkit-backdrop-filter: blur(var(--glass-blur-3)) saturate(var(--glass-sat)) brightness(1.06);
 }
 .theme-swatch, .theme-custom {
   border: 1px solid var(--border);
@@ -222,6 +305,21 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 767px) {
+  /* Halve the blur radii on phones. Stacked backdrop-filter over the live shader
+     is the single most expensive thing a mobile GPU can be asked to composite;
+     the layered shadows still carry the depth. */
+  :root {
+    --glass-blur-1: 10px;
+    --glass-blur-2: 16px;
+    --glass-blur-3: 24px;
+  }
+
+  /* The 16px floor. iOS Safari auto-zooms when a focused input is under 16px and
+     does not reliably zoom back out, after which every screen renders wider than
+     the viewport -- the "distorted, off the screen" bug. This is the safety net;
+     individual inputs are also fixed at the source. */
+  input, textarea, select { font-size: 16px; }
+
   .liquid-sidebar,
   .liquid-reading { border: 0; border-radius: 0; box-shadow: none; }
   .liquid-sidebar { background: color-mix(in oklch, var(--background) 46%, transparent); }
@@ -234,7 +332,9 @@ button { cursor: pointer; }
 .glass-emoji-wrapper {
   background: var(--surface-strong) !important;
   border: 1px solid var(--border) !important;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.45) !important;
+  /* Was a hardcoded rgba(0,0,0,0.45): correct in dark, a heavy black smudge in
+     light. The token tracks the theme. */
+  box-shadow: var(--shadow-4) !important;
 }
 
 .glass-emoji-wrapper,
@@ -289,9 +389,10 @@ button { cursor: pointer; }
   background: color-mix(in oklch, var(--surface) 90%, transparent) !important;
   border: 1px solid color-mix(in oklch, var(--border) 80%, transparent) !important;
   color: var(--foreground) !important;
-  font-size: 13px !important;
-  padding: 6px 12px 6px 36px !important;
-  height: 36px !important;
+  /* 16px, not 13px: a sub-16px focused input triggers iOS auto-zoom. */
+  font-size: 16px !important;
+  padding: 8px 12px 8px 36px !important;
+  height: 40px !important;
   width: 100% !important;
   box-sizing: border-box !important;
 }
@@ -383,5 +484,80 @@ button { cursor: pointer; }
 .animate-phone-shake {
   animation: phone-shake 1.8s ease-in-out infinite;
 }
+
+/* ==========================================================================
+   Motion & material utilities (v2)
+   Every animation here is neutralised by the reduced-motion blocks above.
+   ========================================================================== */
+
+/* Skeletons: a glass sheen sweeping across a muted fill, so the loading state
+   has the silhouette of the real content rather than a bare spinner. */
+@keyframes shimmer {
+  from { background-position: 180% 0; }
+  to { background-position: -180% 0; }
+}
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  background-color: color-mix(in oklch, var(--muted) 68%, transparent);
+  background-image: linear-gradient(
+    100deg,
+    transparent 20%,
+    color-mix(in oklch, var(--glass-toplight) 55%, transparent) 48%,
+    transparent 76%
+  );
+  background-size: 220% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.5s var(--ease-standard) infinite;
+}
+
+/* Entrances. Springy for things that "arrive" (messages, toasts, badges),
+   out-quart for surfaces that settle (panels, sheets). */
+@keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes scale-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { 0% { opacity: 0; transform: scale(0.8); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes bubble-in { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+.animate-rise-in { animation: rise-in var(--dur-base) var(--ease-out-quart) both; }
+.animate-scale-in { animation: scale-in var(--dur-base) var(--ease-out-quart) both; }
+.animate-pop-in { animation: pop-in var(--dur-base) var(--ease-spring) both; }
+.animate-bubble-in { animation: bubble-in var(--dur-base) var(--ease-out-quart) both; }
+
+/* A hover lift for interactive glass -- a 1px rise plus a stronger shadow reads
+   as the surface picking itself up toward the cursor. */
+.lift {
+  transition:
+    transform var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+@media (hover: hover) {
+  .lift:hover { transform: translateY(-1px); }
+}
+.lift:active { transform: translateY(0); }
+
+/* Expand a small control's hit area to the 44px minimum without resizing the
+   glyph, by projecting an invisible pseudo-element. The element needs
+   position:relative (or the .tap-target it carries) and overflow:visible. */
+.tap-target { position: relative; }
+.tap-target::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, var(--tap-min));
+  height: max(100%, var(--tap-min));
+  transform: translate(-50%, -50%);
+}
+
+/* Safe-area helpers, so notch/home-indicator padding is expressed once. */
+.pt-safe { padding-top: var(--safe-t); }
+.pb-safe { padding-bottom: var(--safe-b); }
+.pl-safe { padding-left: var(--safe-l); }
+.pr-safe { padding-right: var(--safe-r); }
+.min-h-dvh { min-height: 100dvh; }
+
+/* Long pasted URLs must wrap instead of widening the whole thread. */
+.break-anywhere { overflow-wrap: anywhere; word-break: break-word; }
 
 

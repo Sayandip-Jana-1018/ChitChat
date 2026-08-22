@@ -1,8 +1,10 @@
-import type { Metadata } from "next";
-import { Playfair_Display } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Inter, Playfair_Display } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 
+// The display face. Playfair is a high-contrast Didone built for large sizes --
+// it earns its place on the wordmark, hero and empty states, and nowhere small.
 const playfair = Playfair_Display({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "900"],
@@ -11,9 +13,32 @@ const playfair = Playfair_Display({
   display: "swap",
 });
 
+// The interface face. A neutral grotesque with true UI weights and tabular
+// figures, legible down to 11px where Playfair turns to mud. This is the body
+// font for the entire app; the serif is applied deliberately via `.font-display`.
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-ui",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "ChitChat",
   description: "Real-time messenger with a glassmorphic twist.",
+};
+
+// viewport-fit=cover is what makes `env(safe-area-inset-*)` resolve to real
+// values on notched phones; without it the safe-area tokens are all 0 and the
+// composer sits under the home indicator. themeColor paints the browser chrome
+// to match each theme so the status bar does not clash with the glass.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f6f6f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a1a1c" },
+  ],
 };
 
 export default function RootLayout({
@@ -22,7 +47,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${playfair.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${playfair.variable} ${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <Script
           id="vellum-initial-theme"

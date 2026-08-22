@@ -165,7 +165,7 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
               <span className="grid size-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
                 <UsersRound size={24} />
               </span>
-              <Dialog.Title className="mt-5 text-3xl font-black tracking-[-.045em]">
+              <Dialog.Title className="font-display mt-5 text-3xl font-black">
                 Group details
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-6 text-muted-fg">

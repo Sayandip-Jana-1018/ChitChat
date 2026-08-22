@@ -22,6 +22,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { api, type Conversation, type User } from "@/lib/api";
 import { Avatar } from "@/components/ui/Avatar";
+import { ConversationListSkeleton } from "@/components/ui/Skeleton";
 import { AccountSettingsDialog } from "@/components/settings/AccountSettingsDialog";
 import { NewConversationDialog } from "@/components/chat/NewConversationDialog";
 import { CallsList } from "@/components/chat/CallsList";
@@ -66,6 +67,7 @@ export function ChatRail() {
   const [viewer, setViewer] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [deletingConv, setDeletingConv] = useState<Conversation | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const { status: realtimeStatus } = useRealtime();
@@ -77,6 +79,8 @@ export function ChatRail() {
       setError(false);
     } catch {
       setError(true);
+    } finally {
+      setLoaded(true);
     }
   }, [filter]);
 
@@ -294,7 +298,9 @@ export function ChatRail() {
           </div>
 
           <div className="silent-scroll mt-4 flex-1 overflow-y-auto px-3 pb-5 md:px-2 md:pb-3">
-            {error ? (
+            {!loaded && !error ? (
+              <ConversationListSkeleton />
+            ) : error ? (
               <div className="px-4 py-8 text-center text-sm text-muted-fg">
                 Couldn’t load conversations. Start the API and try again.
               </div>

@@ -20,6 +20,7 @@ import { CallRingingDialog, type IncomingCall } from "./CallRingingDialog";
 import { CallRoomOverlay } from "./CallRoomOverlay";
 import { PinnedMessagesBanner } from "./PinnedMessagesBanner";
 import { StarredMessagesDialog } from "./StarredMessagesDialog";
+import { MessageListSkeleton } from "@/components/ui/Skeleton";
 import { WebRTCManager, type CallParticipant, type CallType, type WebRTCSignalData } from "@/lib/webrtcManager";
 import { callSounds } from "@/lib/callSounds";
 
@@ -1104,7 +1105,7 @@ export function ConversationPane() {
     typingTimer.current = window.setTimeout(() => sendRealtime("typing.stop", { conversationId }), 1_800);
   }
 
-  if (loading) return <div className="grid h-full place-items-center text-sm text-muted-fg">Opening conversation…</div>;
+  if (loading) return <div className="h-full overflow-hidden"><MessageListSkeleton /></div>;
   if (error && !conversation)
     return (
       <div className="grid h-full place-items-center px-6 text-center">

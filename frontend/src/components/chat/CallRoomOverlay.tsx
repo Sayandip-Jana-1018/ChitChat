@@ -145,7 +145,7 @@ export function CallRoomOverlay({
   const primaryRemote = remoteParticipants[0];
 
   return (
-    <div className="fixed inset-0 z-[350] h-screen w-screen overflow-hidden bg-black text-white select-none animate-in fade-in duration-300">
+    <div className="fixed inset-0 z-[350] h-[100dvh] w-screen overflow-hidden bg-black text-white select-none animate-in fade-in duration-300">
       
       {/* 1. Main Background Stage (Occupies 100% of viewport without overflow) */}
       <div className="absolute inset-0 size-full overflow-hidden flex items-center justify-center">
@@ -177,7 +177,7 @@ export function CallRoomOverlay({
                 </div>
               </div>
 
-              <h3 className="text-2xl font-black tracking-tight text-white sm:text-3xl">{conversationTitle}</h3>
+              <h3 className="font-display text-2xl font-black text-white sm:text-3xl">{conversationTitle}</h3>
               
               {/* Dynamic Soundwave Equalizer */}
               {isConnected ? (
