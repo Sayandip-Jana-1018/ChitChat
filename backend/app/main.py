@@ -38,30 +38,35 @@ Backend for **Vellum**, a real-time messenger.
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    # First statement in the process lifecycle, deliberately. Everything below
+    # assumes the configuration is safe to serve; if it is not, the only correct
+    # behaviour is to crash before accepting a single request.
+    settings.validate_production_safety()
+
     settings.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     if "sqlite" in settings.DATABASE_URL:
         import pathlib
         db_raw = settings.DATABASE_URL.split(":///")[-1]
         if db_raw and not db_raw.startswith(":memory:"):
             pathlib.Path(db_raw).parent.mkdir(parents=True, exist_ok=True)
-    logger.info("Vellum starting in %s mode", settings.ENVIRONMENT)
+    logger.info("ChitChat starting in %s mode", settings.ENVIRONMENT)
 
-    # Initialize tables and clean up any legacy soft-deleted messages
-    if not settings.is_testing:
-        try:
-            from sqlalchemy import delete
-            from app.db.base import Base
-            from app.db.session import SessionFactory, engine
-            from app.models.message import Message
-
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-
-            async with SessionFactory() as db:
-                await db.execute(delete(Message).where(Message.deleted_for_everyone == True))
-                await db.commit()
-        except Exception as e:
-            logger.warning("Startup database check skipped: %s", e)
+    # NOTE: schema creation deliberately does NOT happen here.
+    #
+    # This used to call `Base.metadata.create_all`, which quietly made Alembic
+    # dead code: create_all only ever *creates missing tables*: it never alters an
+    # existing one. So the schema was correct on a first boot and then frozen
+    # forever, and the only way to apply a column or constraint change to a live
+    # database was to delete the volume along with every user's data.
+    #
+    # Migrations are now the single deploy mechanism, applied by
+    # `scripts/entrypoint.sh` before the server starts. See PRODUCT-PLAN.md §0.
+    #
+    # A previous version also ran, on every single boot:
+    #     DELETE FROM messages WHERE deleted_for_everyone = true
+    # which destroyed the tombstones that "This message was deleted" renders from,
+    # leaving silent gaps in threads after any restart. Startup hooks must not
+    # mutate user data.
 
     # Not started under test: the sweeper is a destructive background job, and a
     # test that merely boots the app should never mutate a database or delete
@@ -100,16 +105,26 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_origin_regex=r"^https://.*\.vercel\.app$",
-        # Required for the refresh-token cookie to be sent cross-origin during
-        # local development (frontend :3000 -> backend :8000) and Vercel/Render deploys.
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
+    # Origins come from configuration only.
+    #
+    # This previously carried `allow_origin_regex=r"^https://.*\.vercel\.app$"`
+    # alongside `allow_credentials=True`. vercel.app is a public-suffix domain --
+    # anyone can register a subdomain in under a minute -- so that pattern let an
+    # attacker-controlled origin make credentialed cross-origin requests carrying
+    # the victim's refresh cookie. Preview deployments are supported by adding
+    # their exact origin to CORS_ORIGINS, or by setting CORS_ORIGIN_REGEX to a
+    # pattern scoped to your own project slug.
+    cors_kwargs: dict[str, object] = {
+        "allow_origins": settings.cors_origins,
+        # Required so the refresh-token cookie is sent cross-origin
+        # (frontend :3000 -> backend :8000 locally, separate hosts when deployed).
+        "allow_credentials": True,
+        "allow_methods": ["*"],
+        "allow_headers": ["*"],
+    }
+    if settings.CORS_ORIGIN_REGEX:
+        cors_kwargs["allow_origin_regex"] = settings.CORS_ORIGIN_REGEX
+    app.add_middleware(CORSMiddleware, **cors_kwargs)
 
     app.include_router(api_router)
     # Mounted outside the versioned prefix: the socket carries a versioned event

@@ -18,8 +18,20 @@ COPY . .
 # Ensure upload and database directories exist
 RUN mkdir -p uploads data
 
-# Expose backend port
+# Normalise line endings and make the entrypoint executable. The CRLF strip is
+# required because this repo is developed on Windows: a script committed with
+# CRLF fails inside the container with the notoriously unhelpful
+# "exec /app/scripts/entrypoint.sh: no such file or directory".
+RUN sed -i 's/\r$//' scripts/entrypoint.sh && chmod +x scripts/entrypoint.sh
+
+# Run as a non-root user. If the container is ever compromised through the upload
+# or link-preview paths, the attacker lands as an unprivileged user rather than
+# root. The data/upload directories are chowned so the volume mounts stay writable.
+RUN adduser --disabled-password --gecos "" --uid 10001 appuser \
+    && chown -R appuser:appuser /app
+USER appuser
+
 EXPOSE 8000
 
-# Run FastAPI via Uvicorn
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Migrations run in the entrypoint, before uvicorn binds. See scripts/entrypoint.sh.
+ENTRYPOINT ["./scripts/entrypoint.sh"]

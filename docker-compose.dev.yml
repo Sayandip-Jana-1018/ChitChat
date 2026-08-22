@@ -1,0 +1,55 @@
+# ChitChat -- DEV override for hot-reload iteration.
+#
+# Usage:
+#     docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+#
+# This overlays the demo/local profile (docker-compose.yml) and bind-mounts the
+# source into both containers, so edits reload without an image rebuild. It exists
+# because the design and mobile work (PRODUCT-PLAN.md §5-§7) is impractical when
+# every CSS tweak costs a full `next build` inside an image. The production
+# profile (docker-compose.yml + docker-compose.prod.yml) is deliberately left
+# untouched -- dev conveniences must never leak into a real deployment.
+#
+# Both services keep ENVIRONMENT/NODE_ENV from the base file, so the fixed demo
+# OTP (123456) and seeded users still work here.
+
+services:
+  backend:
+    # Live source for autoreload. The Python dependencies are installed into the
+    # image's site-packages, not /app, so mounting host source over /app does not
+    # shadow them. The named data/upload volumes are re-declared so a dev restart
+    # does not wipe the seeded database or uploaded files.
+    volumes:
+      - ./backend:/app
+      - backend-data:/app/data
+      - backend-uploads:/app/uploads
+    # Appended to the entrypoint's `exec uvicorn ... "$@"`, so migrations still run
+    # before the server binds and uvicorn then starts with autoreload. entrypoint.sh
+    # is committed LF-only and .gitattributes pins it, so the bind mount stays a
+    # valid POSIX script on a Windows host.
+    command: ["--reload"]
+
+  frontend:
+    # Build only the dependency stage: it carries node_modules and pnpm but no
+    # production build, which is exactly what `next dev` needs. The base file's
+    # build args are harmlessly inherited (they matter only to the builder stage).
+    build:
+      context: ./frontend
+      target: deps
+    command: ["pnpm", "dev"]
+    environment:
+      # `next dev` reads NEXT_PUBLIC_* at runtime, unlike the baked production build.
+      - NODE_ENV=development
+      - NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
+      - NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
+      - NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:8000
+      # File watching across the Windows-host / Linux-container boundary does not
+      # get native inotify events, so fall back to polling or edits go unnoticed.
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      # Host source for live edits...
+      - ./frontend:/app
+      # ...but preserve the container's Linux-built node_modules instead of letting
+      # the bind mount shadow it with the host's (absent or Windows-built) copy.
+      - /app/node_modules
