@@ -115,7 +115,7 @@ export function AccountSettingsDialog({ trigger }: { trigger: ReactNode }) {
     <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
     <Dialog.Portal>
       <Dialog.Overlay className="fixed inset-0 z-[300] bg-[color-mix(in_oklch,var(--background)_38%,transparent)] backdrop-blur-md" />
-      <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] flex h-[min(44rem,calc(100dvh-3rem))] w-[min(100%-1.5rem,58rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2rem] border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--elev-3)_90%,transparent)] shadow-[0_36px_110px_var(--glass-shadow)] outline-none backdrop-blur-[64px] sm:h-[min(44rem,calc(100dvh-4rem))] sm:w-[min(100%-4rem,58rem)]">
+      <Dialog.Content className="sheet-panel-m fixed left-1/2 top-1/2 z-[301] flex h-[min(44rem,calc(100dvh-3rem))] w-[min(100%-1.5rem,58rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[2rem] border border-[var(--glass-border)] bg-[color-mix(in_oklch,var(--elev-3)_90%,transparent)] shadow-[0_36px_110px_var(--glass-shadow)] outline-none backdrop-blur-[64px] sm:h-[min(44rem,calc(100dvh-4rem))] sm:w-[min(100%-4rem,58rem)]">
         <Dialog.Close aria-label="Close settings" className="absolute right-4 top-4 z-20 grid size-9 place-items-center rounded-xl text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground"><X size={18} /></Dialog.Close>
         <aside className="relative hidden w-60 shrink-0 border-r border-border bg-[color-mix(in_oklch,var(--surface)_45%,transparent)] p-4 pt-6 md:block">
           <p className="px-3 text-xs font-black uppercase tracking-[.18em] text-accent">ChitChat</p><h2 className="px-3 pt-1 text-2xl font-black tracking-[-.04em]">Your space</h2>

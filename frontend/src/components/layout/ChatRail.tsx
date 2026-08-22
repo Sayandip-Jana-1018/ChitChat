@@ -318,8 +318,12 @@ export function ChatRail() {
                 />
               </div>
             ) : (
-              visible.map((item) => (
-                <div key={item.id} className="group relative">
+              visible.map((item, index) => (
+                <div
+                  key={item.id}
+                  className="group animate-rise-in relative"
+                  style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
+                >
                   <Link
                     href={conversationPath(item)}
                     className={`mb-2.5 flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-[0_8px_22px_color-mix(in_oklch,var(--glass-shadow)_28%,transparent)] transition-all md:my-1.5 ${

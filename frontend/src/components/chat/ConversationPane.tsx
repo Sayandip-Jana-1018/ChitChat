@@ -21,6 +21,7 @@ import { CallRoomOverlay } from "./CallRoomOverlay";
 import { PinnedMessagesBanner } from "./PinnedMessagesBanner";
 import { StarredMessagesDialog } from "./StarredMessagesDialog";
 import { MessageListSkeleton } from "@/components/ui/Skeleton";
+import { pulseBackground } from "@/lib/motion";
 import { WebRTCManager, type CallParticipant, type CallType, type WebRTCSignalData } from "@/lib/webrtcManager";
 import { callSounds } from "@/lib/callSounds";
 
@@ -243,6 +244,7 @@ export function ConversationPane() {
           : null,
       };
       setMessages((current) => [...current, optimistic]);
+      pulseBackground();
       setReplyTo(null);
 
       const sent = await api<Message>(`/conversations/${conversationId}/messages`, {
@@ -585,6 +587,7 @@ export function ConversationPane() {
     setSending(true);
     setError(null);
     setMessages((current) => [...current, optimistic]);
+    pulseBackground();
     setDraft("");
     setAttachments([]);
     setReplyTo(null);

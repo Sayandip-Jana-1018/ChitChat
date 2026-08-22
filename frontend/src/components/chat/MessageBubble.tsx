@@ -108,7 +108,7 @@ export function MessageBubble({
   return (
     <div
       id={`msg-${message.id}`}
-      className={`group relative flex items-end gap-1.5 transition-all duration-300 ${
+      className={`group animate-bubble-in relative flex items-end gap-1.5 transition-all duration-300 ${
         mine ? "justify-end" : "justify-start"
       } ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
         isHighlighted ? "rounded-3xl p-1 ring-2 ring-accent shadow-[0_0_24px_var(--accent)]" : ""
@@ -193,7 +193,7 @@ export function MessageBubble({
             </span>
           </button>
         ) : (
-          <p className="whitespace-pre-wrap leading-6">{message.body}</p>
+          <p className="break-anywhere whitespace-pre-wrap leading-6">{message.body}</p>
         )}
 
         {/* Attachments */}

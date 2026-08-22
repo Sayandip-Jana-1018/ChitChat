@@ -64,3 +64,14 @@ export const staggerContainer = (stagger = 0.04): Variants => ({
   hidden: {},
   show: { transition: { staggerChildren: stagger } },
 });
+
+/**
+ * Nudge the ambient background to brighten briefly. Fired the moment an
+ * optimistic message is added, so the app visibly answers the send. Listened for
+ * in AmbientBackground; a no-op on the server and when no shader is mounted.
+ */
+export function pulseBackground(): void {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("vellum:pulse"));
+  }
+}

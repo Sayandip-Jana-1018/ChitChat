@@ -304,6 +304,15 @@ button { cursor: pointer; }
   .glass-panel { border-radius: 1.25rem; }
 }
 
+/* Weak GPUs (set by AmbientBackground's low-end heuristic): the shader is already
+   off, so the remaining cost is the stacked backdrop-filter. Collapse it to near
+   zero -- the layered shadows and surface opacity keep the glass legible. */
+:root[data-perf="low"] {
+  --glass-blur-1: 0px;
+  --glass-blur-2: 2px;
+  --glass-blur-3: 6px;
+}
+
 @media (max-width: 767px) {
   /* Halve the blur radii on phones. Stacked backdrop-filter over the live shader
      is the single most expensive thing a mobile GPU can be asked to composite;
@@ -316,14 +325,52 @@ button { cursor: pointer; }
 
   /* The 16px floor. iOS Safari auto-zooms when a focused input is under 16px and
      does not reliably zoom back out, after which every screen renders wider than
-     the viewport -- the "distorted, off the screen" bug. This is the safety net;
-     individual inputs are also fixed at the source. */
-  input, textarea, select { font-size: 16px; }
+     the viewport -- the "distorted, off the screen" bug. !important is required
+     because Tailwind's text-xs/text-sm utilities (class specificity) otherwise win
+     over a bare element selector; on a phone no input should be under 16px anyway,
+     so forcing it is correct rather than merely convenient. */
+  input, textarea, select { font-size: 16px !important; }
 
   .liquid-sidebar,
   .liquid-reading { border: 0; border-radius: 0; box-shadow: none; }
   .liquid-sidebar { background: color-mix(in oklch, var(--background) 46%, transparent); }
   .liquid-reading { background: color-mix(in oklch, var(--background) 34%, transparent); }
+
+  /* Bottom sheets on phones. A centred modal with 2.5rem margins wastes ~15% of a
+     360px screen and puts controls mid-air; a sheet anchored to the bottom edge is
+     within thumb reach and is the platform-native pattern. These rules apply ONLY
+     under 768px, so the desktop presentation of every dialog is left exactly as it
+     was. !important is deliberate -- it overrides the Tailwind centring utilities
+     the dialogs carry, without having to rewrite each one's class list. */
+  .sheet-panel-m {
+    position: fixed !important;
+    inset: auto 0 0 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    transform: none !important;
+    max-height: 90dvh !important;
+    border-radius: var(--radius-2xl) var(--radius-2xl) 0 0 !important;
+    padding-bottom: max(1rem, var(--safe-b)) !important;
+    animation: sheet-up var(--dur-base) var(--ease-out-quart) !important;
+  }
+  /* The grab handle, drawn with a pseudo-element so no markup change is needed. */
+  .sheet-panel-m::before {
+    content: "";
+    position: absolute;
+    top: 0.5rem;
+    left: 50%;
+    width: 2.25rem;
+    height: 0.28rem;
+    transform: translateX(-50%);
+    border-radius: var(--radius-full, 999px);
+    background: color-mix(in oklch, var(--muted-fg) 45%, transparent);
+    z-index: 2;
+  }
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: none; }
 }
 
 /* ==========================================================================
