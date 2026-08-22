@@ -94,18 +94,29 @@ class AttachmentService:
         content is removed. Returns the number of files unlinked.
         """
         removed = 0
+
+        # Unlink the bytes ourselves -- nothing in the ORM knows about the
+        # filesystem -- then let the relationship cascade remove the rows.
         for attachment in list(message.attachments):
             if self.delete_file(attachment):
                 removed += 1
-            await self.db.delete(attachment)
 
-        # Link previews and mentions describe body content that no longer exists.
-        for preview in list(message.link_previews):
-            await self.db.delete(preview)
-        for mention in list(message.mentions):
-            await self.db.delete(mention)
-        for reaction in list(message.reactions):
-            await self.db.delete(reaction)
+        # Emptying the collection is what deletes these rows. Every one of these
+        # relationships is declared `cascade="all, delete-orphan"`, so a child that
+        # leaves its parent collection is deleted on flush.
+        #
+        # This previously also called `db.delete(child)` for each row *while leaving
+        # it in the collection*, so the explicit DELETE and the delete-orphan
+        # cascade both targeted the same row and SQLAlchemy warned:
+        #     DELETE statement on table 'attachments' expected to delete 1 row(s);
+        #     0 were matched
+        # Harmless in effect, but it was doing the work twice and masking any
+        # genuine future "row vanished underneath us" warning, which is the real
+        # cost of leaving a known warning in place.
+        message.attachments.clear()
+        message.link_previews.clear()
+        message.mentions.clear()
+        message.reactions.clear()
 
         message.body = None
         await self.db.flush()

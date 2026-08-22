@@ -1,7 +1,7 @@
 [project]
-name = "vellum-backend"
+name = "chitchat-backend"
 version = "1.0.0"
-description = "Vellum — real-time messenger backend (FastAPI + SQLAlchemy + SQLite)"
+description = "ChitChat — real-time messenger backend (FastAPI + SQLAlchemy + SQLite)"
 requires-python = ">=3.11,<3.12"
 
 [tool.pytest.ini_options]
@@ -10,13 +10,41 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["."]
+
+# Warnings are errors.
+#
+# The suite ran with a standing SAWarning about a double DELETE on `attachments`
+# for a long time. It was harmless in itself, but it trained everyone to read
+# "1 warning" as normal -- which is exactly how a *meaningful* warning gets missed.
+# The double delete is fixed (see AttachmentService.purge), so the floor is now
+# zero and enforced. Add a narrow ignore below with a comment if a third-party
+# warning genuinely cannot be actioned.
 filterwarnings = [
-    # Our own deprecation warnings are errors; we want to hear about those.
-    "error::DeprecationWarning:app.*",
+    "error",
     # Starlette nudges towards httpx2 for its TestClient. Not actionable here:
     # httpx 0.28 is what the async client fixture and the link-preview fetcher use.
     "ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning",
     "ignore:Using `httpx` with `starlette.testclient`",
+    # aiosqlite finalizer noise from the WebSocket tests, and only that.
+    #
+    # Those tests drive the app through Starlette's TestClient, which runs the
+    # endpoint on its own portal event loop in a background thread. The per-request
+    # aiosqlite connections opened there are closed on that loop, but their Python
+    # wrapper objects are garbage-collected later on the main thread, where
+    # aiosqlite's __del__ emits a ResourceWarning ("was deleted before being
+    # closed"). Because the finalizer fires on GC timing rather than inside any one
+    # test, it lands at unpredictable moments -- so under `error` it fails whichever
+    # test happens to trigger the collection. It is a harness artifact, not an
+    # application leak: production runs a single persistent event loop and closes
+    # connections normally, and none of the async fixtures here leak.
+    #
+    # First line stops __del__ from raising when the finalizer runs inside a test's
+    # warning context; second line drops pytest's re-raise of the same event when
+    # the collection happens between tests, where the message-scoped filter is not
+    # the active one. Both are needed for a deterministic suite; the ResourceWarning
+    # one stays message-scoped so a genuine leak from our own code still fails.
+    "ignore:.*was deleted before being closed.*:ResourceWarning",
+    "ignore::pytest.PytestUnraisableExceptionWarning",
 ]
 
 [tool.ruff]
