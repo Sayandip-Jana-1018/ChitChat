@@ -289,7 +289,7 @@ flowchart TD
 ## 📂 Project Structure
 
 ```
-scalar/
+chitchat/
 ├── backend/                        # FastAPI Backend Application
 │   ├── alembic/                    # Database migration scripts
 │   ├── app/
@@ -363,7 +363,7 @@ docker compose logs -f
 
 ```env
 ENVIRONMENT=production
-DATABASE_URL=sqlite+aiosqlite:////app/data/vellum.db
+DATABASE_URL=sqlite+aiosqlite:////app/data/chitchat.db
 JWT_SECRET_KEY=your-super-secret-jwt-key-min-32-chars-long
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=30
