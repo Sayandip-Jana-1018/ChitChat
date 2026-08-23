@@ -13,6 +13,7 @@
  */
 
 import type { Transition, Variants } from "framer-motion";
+import { haptic } from "@/lib/haptics";
 
 export const spring = {
   surface: { type: "spring", stiffness: 420, damping: 34, mass: 0.9 },
@@ -66,12 +67,13 @@ export const staggerContainer = (stagger = 0.04): Variants => ({
 });
 
 /**
- * Nudge the ambient background to brighten briefly. Fired the moment an
- * optimistic message is added, so the app visibly answers the send. Listened for
- * in AmbientBackground; a no-op on the server and when no shader is mounted.
+ * Acknowledge a send, on every channel the device offers: the ambient background
+ * brightens briefly (visual) and the device taps (tactile). Fired the moment an
+ * optimistic message is added. The pulse is listened for in AmbientBackground; the
+ * haptic is a no-op on desktop and iOS. Both are no-ops on the server.
  */
 export function pulseBackground(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("vellum:pulse"));
-  }
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("vellum:pulse"));
+  haptic("tap");
 }

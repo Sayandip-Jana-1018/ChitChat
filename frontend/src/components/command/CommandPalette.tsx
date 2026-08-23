@@ -52,7 +52,9 @@ export function CommandPalette() {
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  // Global shortcut. metaKey covers macOS ⌘, ctrlKey covers Windows/Linux.
+  // Global shortcut. metaKey covers macOS ⌘, ctrlKey covers Windows/Linux. A custom
+  // event opens it too, so any button (e.g. the rail's search affordance) can raise
+  // the palette without importing it or lifting its state.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
@@ -60,8 +62,13 @@ export function CommandPalette() {
         setOpen((value) => !value);
       }
     };
+    const onEvent = () => setOpen(true);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("vellum:open-command", onEvent);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("vellum:open-command", onEvent);
+    };
   }, []);
 
   // Reset transient state each time it opens, and prime the empty state with the

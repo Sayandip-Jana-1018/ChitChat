@@ -259,8 +259,17 @@ export function ChatRail() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={activeTab === "chats" ? "Find a conversation" : "Search call history"}
-            className="vellum-field h-11 w-full rounded-xl pl-10 pr-3 text-sm"
+            className="vellum-field h-11 w-full rounded-xl pl-10 pr-16 text-sm"
           />
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("vellum:open-command"))}
+            aria-label="Open command palette"
+            title="Search everything (Ctrl/⌘ K)"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border px-1.5 py-1 text-[10px] font-medium text-muted-fg tabular-nums transition-colors hover:bg-[var(--surface)] hover:text-foreground"
+          >
+            ⌘K
+          </button>
         </div>
       </div>
 
