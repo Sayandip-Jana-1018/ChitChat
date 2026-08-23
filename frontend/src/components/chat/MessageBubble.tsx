@@ -2,8 +2,8 @@
 
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
-import { useState } from "react";
-import { Check, CheckCheck, FileText, Info, Phone, PhoneMissed, Pin, Star, Video } from "lucide-react";
+import { memo, useState } from "react";
+import { AlertCircle, Check, CheckCheck, Clock, FileText, Info, Phone, PhoneMissed, Pin, RotateCcw, Star, Trash2, Video } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
 import { MessageTools } from "./MessageTools";
@@ -24,6 +24,8 @@ type Props = {
   onOpenMedia: (attachment: Attachment) => void;
   onTogglePin?: (message: Message) => void;
   onToggleStar?: (message: Message) => void;
+  onRetry?: (message: Message) => void;
+  onDiscard?: (message: Message) => void;
 };
 
 function formatBytes(bytes?: number | null) {
@@ -34,7 +36,7 @@ function formatBytes(bytes?: number | null) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export function MessageBubble({
+function MessageBubbleImpl({
   message,
   groupedWithPrevious,
   viewerId,
@@ -48,6 +50,8 @@ export function MessageBubble({
   onOpenMedia,
   onTogglePin,
   onToggleStar,
+  onRetry,
+  onDiscard,
 }: Props) {
   const [isMobileActive, setIsMobileActive] = useState(false);
 
@@ -108,7 +112,7 @@ export function MessageBubble({
   return (
     <div
       id={`msg-${message.id}`}
-      className={`group relative flex items-end gap-1.5 transition-all duration-300 ${
+      className={`group animate-bubble-in relative flex items-end gap-1.5 transition-all duration-300 ${
         mine ? "justify-end" : "justify-start"
       } ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
         isHighlighted ? "rounded-3xl p-1 ring-2 ring-accent shadow-[0_0_24px_var(--accent)]" : ""
@@ -137,6 +141,8 @@ export function MessageBubble({
         className={`max-w-[82%] cursor-pointer select-text rounded-2xl ${
           isGif ? "p-1.5" : "px-4 py-2.5 text-sm"
         } shadow-sm transition-all active:scale-[0.99] ${
+          message.deliveryState === "sending" ? "opacity-70" : ""
+        } ${
           mine
             ? "order-2 rounded-br-md bg-accent text-accent-fg"
             : "order-1 rounded-bl-md bg-[var(--surface-strong)] text-foreground"
@@ -193,7 +199,7 @@ export function MessageBubble({
             </span>
           </button>
         ) : (
-          <p className="whitespace-pre-wrap leading-6">{message.body}</p>
+          <p className="break-anywhere whitespace-pre-wrap leading-6">{message.body}</p>
         )}
 
         {/* Attachments */}
@@ -305,10 +311,14 @@ export function MessageBubble({
           {message.isPinned && (
             <Pin size={11} className="text-accent fill-accent drop-shadow-sm" />
           )}
-          <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+          <time className="tabular-nums">{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
           {message.isEdited && <span>edited</span>}
           {mine &&
-            (message.status === "read" ? (
+            (message.deliveryState === "sending" ? (
+              <Clock size={12} className="opacity-70" aria-label="Sending" />
+            ) : message.deliveryState === "failed" ? (
+              <AlertCircle size={13} className="text-[var(--danger)]" aria-label="Not delivered" />
+            ) : message.status === "read" ? (
               <CheckCheck size={13} className="text-blue-500 drop-shadow-sm" />
             ) : message.status === "delivered" ? (
               <CheckCheck size={13} />
@@ -316,6 +326,30 @@ export function MessageBubble({
               <Check size={13} />
             ))}
         </footer>
+
+        {mine && message.deliveryState === "failed" && (
+          <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px]">
+            <span className="font-medium text-[var(--danger)]">Not delivered</span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={() => onRetry(message)}
+                className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_oklch,var(--danger)_40%,transparent)] bg-[color-mix(in_oklch,var(--danger)_12%,transparent)] px-2 py-0.5 font-medium text-[var(--danger)] transition hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)] active:scale-95"
+              >
+                <RotateCcw size={11} /> Retry
+              </button>
+            )}
+            {onDiscard && (
+              <button
+                type="button"
+                onClick={() => onDiscard(message)}
+                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground active:scale-95"
+              >
+                <Trash2 size={11} /> Delete
+              </button>
+            )}
+          </div>
+        )}
 
         {!!message.reactions?.length && (
           <div className="mt-2 flex flex-wrap gap-1">
@@ -355,3 +389,63 @@ export function MessageBubble({
     </div>
   );
 }
+
+/** Compact signature of the collections whose *contents* drive a re-render. */
+function volatileSignature(message: Message): string {
+  const reactions = (message.reactions ?? [])
+    .map((reaction) => `${reaction.emoji}:${reaction.count}:${reaction.reactedByMe ? 1 : 0}`)
+    .join(",");
+  const attachments = (message.attachments ?? []).map((attachment) => attachment.id).join(",");
+  const previews = (message.linkPreviews ?? [])
+    .map((preview) => `${preview.url}:${preview.status}`)
+    .join(",");
+  // Polls are small and their vote counts change in place; stringify is fine here.
+  const poll = message.poll ? JSON.stringify(message.poll) : "";
+  return `${reactions}|${attachments}|${previews}|${poll}`;
+}
+
+/**
+ * Skip re-rendering a bubble whose visible content has not changed.
+ *
+ * `message` is a fresh object on every optimistic patch and every socket frame, so
+ * the default shallow compare never matches and all bubbles re-render whenever the
+ * pane does -- which, with draft state living in the pane, is once per keystroke.
+ * This compares only the fields the bubble actually renders.
+ *
+ * Handler props (onReply, onReact, ...) are deliberately excluded: they are
+ * recreated on every pane render but each one operates on the message passed to it
+ * as an argument, not on captured state, so a stale identity is harmless. Comparing
+ * them would defeat the memo entirely.
+ */
+function areMessagePropsEqual(previous: Props, next: Props): boolean {
+  if (previous.viewerId !== next.viewerId) return false;
+  if (previous.isHighlighted !== next.isHighlighted) return false;
+  if (previous.groupedWithPrevious !== next.groupedWithPrevious) return false;
+
+  const a = previous.message;
+  const b = next.message;
+  if (a === b) return true;
+
+  return (
+    a.id === b.id &&
+    a.body === b.body &&
+    a.type === b.type &&
+    a.createdAt === b.createdAt &&
+    a.isDeleted === b.isDeleted &&
+    (a.isEdited ?? false) === (b.isEdited ?? false) &&
+    (a.isPinned ?? false) === (b.isPinned ?? false) &&
+    (a.isStarred ?? false) === (b.isStarred ?? false) &&
+    a.deliveryState === b.deliveryState &&
+    a.failureReason === b.failureReason &&
+    a.status === b.status &&
+    a.sender?.id === b.sender?.id &&
+    a.sender?.displayName === b.sender?.displayName &&
+    a.sender?.avatarUrl === b.sender?.avatarUrl &&
+    (a.replyTo?.id ?? null) === (b.replyTo?.id ?? null) &&
+    (a.replyTo?.body ?? null) === (b.replyTo?.body ?? null) &&
+    (a.replyTo?.isDeleted ?? null) === (b.replyTo?.isDeleted ?? null) &&
+    volatileSignature(a) === volatileSignature(b)
+  );
+}
+
+export const MessageBubble = memo(MessageBubbleImpl, areMessagePropsEqual);

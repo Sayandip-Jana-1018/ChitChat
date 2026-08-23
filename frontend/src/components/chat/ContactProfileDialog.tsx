@@ -192,7 +192,7 @@ export function ContactProfileDialog({ user, open, onOpenChange, onUpdated }: Pr
                   />
                 </div>
 
-                <Dialog.Title className="text-2xl font-black tracking-tight text-foreground sm:text-3xl">
+                <Dialog.Title className="font-display text-2xl font-black text-foreground sm:text-3xl">
                   {contact?.nickname ? (
                     <span className="flex flex-col items-center">
                       <span>{contact.nickname}</span>

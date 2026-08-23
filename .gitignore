@@ -53,3 +53,8 @@ backend/_probe.py
 backend/output.json
 backend/p.err
 backend/p.log
+
+# ---- Local tooling ----
+# Claude Code session config (e.g. launch.json for the dev preview) is
+# machine-local and should not be committed.
+.claude/

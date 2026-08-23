@@ -152,7 +152,7 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[300] bg-black/60 backdrop-blur-md animate-in fade-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-[301] flex max-h-[calc(100dvh-2.5rem)] w-[min(calc(100vw-2rem),40rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[2.5rem] border border-[color-mix(in_oklch,var(--border)_85%,white)] bg-[var(--surface-strong)] shadow-[0_32px_100px_var(--glass-shadow)] backdrop-blur-3xl outline-none animate-in zoom-in-95">
+        <Dialog.Content className="sheet-panel-m fixed left-1/2 top-1/2 z-[301] flex max-h-[calc(100dvh-2.5rem)] w-[min(calc(100vw-2rem),40rem)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[2.5rem] border border-[color-mix(in_oklch,var(--border)_85%,white)] bg-[var(--surface-strong)] shadow-[0_32px_100px_var(--glass-shadow)] backdrop-blur-3xl outline-none animate-in zoom-in-95">
           <Dialog.Close
             aria-label="Close group details"
             className="absolute right-4 top-4 z-20 grid size-10 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95"
@@ -165,7 +165,7 @@ export function GroupDetailsDialog({ conversation, viewer, open, onOpenChange, o
               <span className="grid size-14 place-items-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_24%,transparent)]">
                 <UsersRound size={24} />
               </span>
-              <Dialog.Title className="mt-5 text-3xl font-black tracking-[-.045em]">
+              <Dialog.Title className="font-display mt-5 text-3xl font-black">
                 Group details
               </Dialog.Title>
               <Dialog.Description className="mt-2 text-sm leading-6 text-muted-fg">

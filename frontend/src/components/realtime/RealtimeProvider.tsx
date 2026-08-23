@@ -65,6 +65,15 @@ type RealtimeContextValue = {
 const RealtimeContext = createContext<RealtimeContextValue>({ status: "offline", send: () => undefined });
 const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000/ws";
 
+/** How often the client pings. Comfortably inside typical NAT idle timeouts. */
+const HEARTBEAT_INTERVAL_MS = 25_000;
+/** No pong within this window means the socket is dead regardless of readyState. */
+const HEARTBEAT_TIMEOUT_MS = 35_000;
+/** Ceiling for reconnect backoff. */
+const RECONNECT_MAX_MS = 60_000;
+/** Coalescing window for conversation-list reloads triggered by socket traffic. */
+const LIST_REFRESH_DEBOUNCE_MS = 300;
+
 function playNotificationChime() {
   try {
     const AudioContextClass = window.AudioContext
@@ -96,10 +105,77 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const shouldConnect = useRef(true);
   const viewerId = useRef<string | null>(null);
   const preferences = useRef<UserSettings | null>(null);
+  const heartbeatTimer = useRef<number | null>(null);
+  const lastPongAt = useRef(0);
+  const listRefreshTimer = useRef<number | null>(null);
   const [status, setStatus] = useState<RealtimeContextValue["status"]>("offline");
 
   const send = useCallback((type: Parameters<RealtimeContextValue["send"]>[0], payload: Record<string, unknown> = {}) => {
     if (socketRef.current?.readyState === WebSocket.OPEN) socketRef.current.send(JSON.stringify({ type, payload }));
+  }, []);
+
+  /**
+   * Ask the conversation list to reload, at most once per DEBOUNCE window.
+   *
+   * `GET /conversations` is not cheap -- the server serialises every row and
+   * derives an unread count per conversation -- so a burst of socket frames used
+   * to translate into a burst of full-list reloads. Coalescing them means a busy
+   * group costs one refetch instead of one per message.
+   */
+  const requestConversationListRefresh = useCallback(() => {
+    if (listRefreshTimer.current) window.clearTimeout(listRefreshTimer.current);
+    listRefreshTimer.current = window.setTimeout(() => {
+      listRefreshTimer.current = null;
+      window.dispatchEvent(new Event("vellum:conversationschanged"));
+    }, LIST_REFRESH_DEBOUNCE_MS);
+  }, []);
+
+  const stopHeartbeat = useCallback(() => {
+    if (heartbeatTimer.current) {
+      window.clearInterval(heartbeatTimer.current);
+      heartbeatTimer.current = null;
+    }
+  }, []);
+
+  /**
+   * Application-level liveness.
+   *
+   * TCP does not notice a silently dropped path. On mobile networks a NAT or
+   * carrier timeout leaves the socket in `readyState === OPEN` indefinitely:
+   * `onclose` never fires, so the reconnect ladder below never runs, and the user
+   * sits in a conversation that looks connected and receives nothing. The only
+   * way to detect it is to ask.
+   *
+   * The backend already answers `ping` with `pong`; nothing was asking.
+   */
+  const startHeartbeat = useCallback((socket: WebSocket) => {
+    stopHeartbeat();
+    lastPongAt.current = Date.now();
+    heartbeatTimer.current = window.setInterval(() => {
+      if (socket.readyState !== WebSocket.OPEN) return;
+      if (Date.now() - lastPongAt.current > HEARTBEAT_TIMEOUT_MS) {
+        // Deliberately close rather than reconnect directly: closing routes into
+        // the existing onclose backoff, so there is one reconnect path, not two.
+        socket.close(4000, "heartbeat timeout");
+        return;
+      }
+      socket.send(JSON.stringify({ type: "ping", payload: {} }));
+    }, HEARTBEAT_INTERVAL_MS);
+  }, [stopHeartbeat]);
+
+  /**
+   * Reconnect delay: exponential with jitter, capped at a minute.
+   *
+   * The cap used to be 12s, which meant a server that was down for an hour got
+   * ~300 reconnect attempts per client -- pointless battery drain, and a
+   * thundering herd the moment it came back. Jitter spreads the herd out.
+   */
+  const scheduleReconnect = useCallback(() => {
+    retries.current += 1;
+    setStatus("reconnecting");
+    const backoff = Math.min(RECONNECT_MAX_MS, 600 * 2 ** Math.min(retries.current, 7));
+    const jittered = Math.round(backoff * (0.8 + Math.random() * 0.4));
+    reconnectTimer.current = window.setTimeout(() => reconnect.current(), jittered);
   }, []);
 
   const connect = useCallback(async () => {
@@ -117,12 +193,19 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       socket.onopen = () => {
         retries.current = 0;
         setStatus("connected");
+        startHeartbeat(socket);
+        // Immediate, not debounced: a reconnect is a reconciliation boundary and
+        // the user is looking at possibly-stale state right now.
         window.dispatchEvent(new Event("vellum:conversationschanged"));
         window.dispatchEvent(new Event("vellum:realtime-reconnected"));
       };
       socket.onmessage = (event) => {
         try {
           const frame = JSON.parse(event.data) as RealtimeFrame;
+          if (frame.type === "pong") {
+            lastPongAt.current = Date.now();
+            return;
+          }
           if (frame.type === "settings.updated") {
             preferences.current = frame.payload.settings as UserSettings;
           }
@@ -148,27 +231,50 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
               }
             }
           }
+          // Always fan the raw frame out; individual components patch their own
+          // state from it.
           if (frame?.type) window.dispatchEvent(new CustomEvent<RealtimeFrame>("vellum:realtime", { detail: frame }));
-          if (frame.type.startsWith("conversation.") || frame.type === "message.new" || frame.type === "message.updated" || frame.type === "message.deleted" || frame.type === "presence.update") window.dispatchEvent(new Event("vellum:conversationschanged"));
+
+          // Only events that can change the *shape* of the conversation list --
+          // its ordering, membership or unread counts -- justify reloading it.
+          //
+          // `presence.update` used to be in this set, which was the single most
+          // expensive line in the client: one contact going online made every
+          // connected browser refetch its entire conversation list, and each of
+          // those refetches costs the server 2N+1 queries. Twenty contacts
+          // toggling presence over a morning turned into thousands of queries and
+          // a visibly stuttering sidebar. Presence is a field update on one row,
+          // so ChatRail patches `counterpart.isOnline` in place from the raw frame
+          // above and nothing is refetched at all.
+          //
+          // `message.updated` stays in the set: editing the most recent message
+          // changes the list preview. It fires far less often than presence and is
+          // now coalesced by the debounce, so it is no longer a storm. (Patching
+          // the preview in place would be better still, and is worth doing when
+          // the list moves to a proper cache.)
+          if (
+            frame.type.startsWith("conversation.") ||
+            frame.type === "message.new" ||
+            frame.type === "message.updated" ||
+            frame.type === "message.deleted" ||
+            frame.type === "messages.expired"
+          ) {
+            requestConversationListRefresh();
+          }
         } catch { /* A malformed frame must never take down the inbox. */ }
       };
       socket.onclose = () => {
         socketRef.current = null;
+        stopHeartbeat();
         if (!shouldConnect.current) return;
-        retries.current += 1;
-        setStatus("reconnecting");
-        const delay = Math.min(12_000, 600 * 2 ** Math.min(retries.current, 4));
-        reconnectTimer.current = window.setTimeout(() => reconnect.current(), delay);
+        scheduleReconnect();
       };
       socket.onerror = () => socket.close();
     } catch {
       if (!shouldConnect.current) return;
-      retries.current += 1;
-      setStatus("reconnecting");
-      const delay = Math.min(12_000, 600 * 2 ** Math.min(retries.current, 4));
-      reconnectTimer.current = window.setTimeout(() => reconnect.current(), delay);
+      scheduleReconnect();
     }
-  }, []);
+  }, [requestConversationListRefresh, scheduleReconnect, startHeartbeat, stopHeartbeat]);
 
   useEffect(() => {
     // React development mode deliberately mounts, cleans up, then mounts effects
@@ -184,11 +290,13 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       shouldConnect.current = false;
       window.clearTimeout(startupTimer);
       if (reconnectTimer.current) window.clearTimeout(reconnectTimer.current);
+      if (listRefreshTimer.current) window.clearTimeout(listRefreshTimer.current);
+      stopHeartbeat();
       socketRef.current?.close();
       socketRef.current = null;
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [connect]);
+  }, [connect, stopHeartbeat]);
 
   useEffect(() => {
     let active = true;

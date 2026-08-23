@@ -142,6 +142,46 @@ class MessageRepository:
         )
         return await self.db.scalar(self._with_relations(statement))
 
+    async def latest_visible_map(
+        self, *, conversation_ids: list[str], viewer_id: str
+    ) -> dict[str, Message]:
+        """The latest visible message for each of several conversations, in ~2 queries.
+
+        The conversation list needs a one-line preview per row. Calling
+        `latest_visible()` once per conversation cost a visible-message lookup plus
+        its seven eager-load queries for every row -- the dominant N+1 on the home
+        screen (a 16-row inbox was ~150 statements).
+
+        The newest visible id per conversation is found in one grouped aggregate --
+        ULIDs sort chronologically, so MAX(id) over the visible set is the newest
+        message -- and those messages are then loaded together, with relations, in a
+        single batch. The cost no longer grows with the number of conversations.
+
+        Visibility is still `visible_messages_for`, so a preview can never surface a
+        message the list owner could not open in the thread.
+        """
+        if not conversation_ids:
+            return {}
+
+        id_statement = (
+            visible_messages_for(viewer_id, include_tombstones=False)
+            .with_only_columns(Message.conversation_id, func.max(Message.id))
+            .where(Message.conversation_id.in_(conversation_ids))
+            .group_by(Message.conversation_id)
+        )
+        latest_ids = [
+            latest_id
+            for _, latest_id in (await self.db.execute(id_statement)).all()
+            if latest_id is not None
+        ]
+        if not latest_ids:
+            return {}
+
+        messages = await self.db.scalars(
+            self._with_relations(select(Message).where(Message.id.in_(latest_ids)))
+        )
+        return {message.conversation_id: message for message in messages}
+
     async def search(
         self, *, viewer_id: str, term: str, limit: int = 30
     ) -> list[Message]:

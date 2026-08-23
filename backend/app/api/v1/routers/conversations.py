@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.ratelimit import RateLimit
 from app.models.enums import ParticipantRole
 from app.schemas.common import OkResponse, Page
 from app.schemas.conversation import (
@@ -175,6 +176,8 @@ async def list_messages(
     response_model=MessageRead,
     status_code=status.HTTP_201_CREATED,
     summary="Send a message",
+    # 60/min: comfortably above human typing speed, well below a script's.
+    dependencies=[Depends(RateLimit("messages:send", 60, 60))],
 )
 async def send_message(
     conversation_id: str, payload: MessageCreate, user: CurrentUser, db: DbSession
@@ -251,6 +254,7 @@ async def leave_group(conversation_id: str, user: CurrentUser, db: DbSession) ->
     response_model=GroupInviteRead,
     status_code=status.HTTP_201_CREATED,
     summary="Create a revocable, expiring group invite link (admin only)",
+    dependencies=[Depends(RateLimit("invites:create", 10, 3600))],
 )
 async def create_group_invite(
     conversation_id: str, payload: GroupInviteCreate, user: CurrentUser, db: DbSession
@@ -289,6 +293,7 @@ async def revoke_group_invite(
     "/invites/{token}/join",
     response_model=ConversationRead,
     summary="Join a group through an active invite link",
+    dependencies=[Depends(RateLimit("invites:join", 20, 3600))],
 )
 async def join_group_invite(token: str, user: CurrentUser, db: DbSession) -> ConversationRead:
     return await GroupInviteService(db).join(token=token, user_id=user.id)

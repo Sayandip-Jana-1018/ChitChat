@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.ratelimit import RateLimit
 from app.schemas.common import OkResponse
 from app.schemas.message import (
     MessageForward,
@@ -134,6 +135,7 @@ async def toggle_star_message(
     "/{message_id}/poll/vote",
     response_model=MessageRead,
     summary="Vote on a poll option",
+    dependencies=[Depends(RateLimit("polls:vote", 30, 60))],
 )
 async def vote_poll(
     message_id: str, payload: PollVoteRequest, user: CurrentUser, db: DbSession

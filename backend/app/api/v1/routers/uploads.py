@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Form, UploadFile
+from fastapi import APIRouter, Depends, Form, UploadFile
 
 from app.core.deps import CurrentUser, DbSession
+from app.core.ratelimit import RateLimit
 from app.schemas.common import ResponseModel
 from app.schemas.message import AttachmentRead
 from app.services.upload_service import process_avatar_upload, process_upload
@@ -36,6 +37,9 @@ class AvatarResponse(ResponseModel):
     "",
     response_model=AttachmentRead,
     summary="Upload a file (image, audio, video or document)",
+    # Disk is a finite shared resource; 20/min is generous for a person and a
+    # firm ceiling on a runaway client.
+    dependencies=[Depends(RateLimit("uploads", 20, 60))],
 )
 async def upload_file(
     file: UploadFile,
@@ -81,6 +85,7 @@ async def upload_file(
     "/avatar",
     response_model=AvatarResponse,
     summary="Upload and resize an avatar image",
+    dependencies=[Depends(RateLimit("uploads", 20, 60))],
 )
 async def upload_avatar(
     file: UploadFile,

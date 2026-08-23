@@ -22,6 +22,7 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { api, type Conversation, type User } from "@/lib/api";
 import { Avatar } from "@/components/ui/Avatar";
+import { ConversationListSkeleton } from "@/components/ui/Skeleton";
 import { AccountSettingsDialog } from "@/components/settings/AccountSettingsDialog";
 import { NewConversationDialog } from "@/components/chat/NewConversationDialog";
 import { CallsList } from "@/components/chat/CallsList";
@@ -66,6 +67,7 @@ export function ChatRail() {
   const [viewer, setViewer] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const [error, setError] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [deletingConv, setDeletingConv] = useState<Conversation | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const { status: realtimeStatus } = useRealtime();
@@ -77,6 +79,8 @@ export function ChatRail() {
       setError(false);
     } catch {
       setError(true);
+    } finally {
+      setLoaded(true);
     }
   }, [filter]);
 
@@ -255,8 +259,17 @@ export function ChatRail() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder={activeTab === "chats" ? "Find a conversation" : "Search call history"}
-            className="vellum-field h-11 w-full rounded-xl pl-10 pr-3 text-sm"
+            className="vellum-field h-11 w-full rounded-xl pl-10 pr-16 text-sm"
           />
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("vellum:open-command"))}
+            aria-label="Open command palette"
+            title="Search everything (Ctrl/⌘ K)"
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border px-1.5 py-1 text-[10px] font-medium text-muted-fg tabular-nums transition-colors hover:bg-[var(--surface)] hover:text-foreground"
+          >
+            ⌘K
+          </button>
         </div>
       </div>
 
@@ -294,7 +307,9 @@ export function ChatRail() {
           </div>
 
           <div className="silent-scroll mt-4 flex-1 overflow-y-auto px-3 pb-5 md:px-2 md:pb-3">
-            {error ? (
+            {!loaded && !error ? (
+              <ConversationListSkeleton />
+            ) : error ? (
               <div className="px-4 py-8 text-center text-sm text-muted-fg">
                 Couldn’t load conversations. Start the API and try again.
               </div>
@@ -312,8 +327,12 @@ export function ChatRail() {
                 />
               </div>
             ) : (
-              visible.map((item) => (
-                <div key={item.id} className="group relative">
+              visible.map((item, index) => (
+                <div
+                  key={item.id}
+                  className="group animate-rise-in relative"
+                  style={{ animationDelay: `${Math.min(index, 8) * 35}ms` }}
+                >
                   <Link
                     href={conversationPath(item)}
                     className={`mb-2.5 flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-[0_8px_22px_color-mix(in_oklch,var(--glass-shadow)_28%,transparent)] transition-all md:my-1.5 ${
@@ -340,7 +359,7 @@ export function ChatRail() {
                           )}
                         </span>
                         {item.lastMessage && (
-                          <time className="shrink-0 text-[11px] text-muted-fg">
+                          <time className="shrink-0 text-[11px] text-muted-fg tabular-nums">
                             {new Date(item.lastMessage.createdAt).toLocaleDateString(undefined, {
                               month: "short",
                               day: "numeric",
@@ -351,7 +370,7 @@ export function ChatRail() {
                       <span className="mt-0.5 flex items-center gap-2">
                         <span className="truncate text-xs text-muted-fg">{conversationPreview(item)}</span>
                         {item.unreadCount > 0 && (
-                          <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg">
+                          <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg tabular-nums">
                             {item.unreadCount > 99 ? "99+" : item.unreadCount}
                           </b>
                         )}

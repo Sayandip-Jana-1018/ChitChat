@@ -54,8 +54,8 @@ export function AuthScreen({ mode }: { mode: Mode }) {
       </Link>
       <div className="mb-8">
         <div className="mx-auto mb-4 flex size-11 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-accent shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_22%,transparent)]"><LockKeyhole size={19} /></div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-muted-fg">ChitChat secure messaging</p>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{title}</h1>
+        <p className="text-overline mb-2 text-xs font-semibold text-muted-fg">ChitChat secure messaging</p>
+        <h1 className="font-display text-3xl font-bold sm:text-4xl">{title}</h1>
         <p className="mt-2 text-muted-fg">{subtitle}</p>
       </div>
       {mode === "verify" && <div className="mb-6 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-[var(--accent-soft)] px-4 py-3 text-center text-sm"><Sparkles size={16} className="shrink-0 text-accent" /> <span>Development code: <strong>{devCode ?? "123456"}</strong></span></div>}
