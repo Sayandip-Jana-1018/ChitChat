@@ -1,28 +1,59 @@
+# ChitChat -- DEMO / LOCAL profile.
+#
+# This file is deliberately the *demo* configuration so that `git clone` followed
+# by `docker compose up --build` produces a working, seeded app with no setup.
+# That convenience is why it runs ENVIRONMENT=development and a fixed OTP.
+#
+#   Sign in as any seeded user (alice, bob, carol, ...) with the code 123456.
+#
+# It previously declared ENVIRONMENT=production while also setting
+# DEV_FIXED_OTP=123456 and hard-coding the signing key that is committed to this
+# repository. That combination let anyone sign in as anyone. The values below are
+# clearly-labelled local placeholders and the app now refuses to boot in
+# production with anything like them (app/core/config.py).
+#
+# For a real deployment:
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# which requires backend/.env with generated secrets. See README.
+
 services:
   backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    container_name: scalar-backend
+    container_name: chitchat-backend
     restart: unless-stopped
     ports:
       - "8000:8000"
     environment:
-      - ENVIRONMENT=production
-      - DATABASE_URL=sqlite+aiosqlite:////app/data/vellum.db
-      - JWT_SECRET_KEY=chitchat-super-secure-production-jwt-token-key-2026-xyz
-      - OTP_PEPPER=chitchat-production-otp-pepper-security-key-2026-abc
+      # Development mode: enables the fixed OTP below and serves cookies over
+      # http. Never set this to production in this file.
+      - ENVIRONMENT=development
+      - DATABASE_URL=sqlite+aiosqlite:////app/data/chitchat.db
+      # LOCAL-ONLY placeholders. Not secret, not reused anywhere, and rejected
+      # outright if ENVIRONMENT=production.
+      - JWT_SECRET_KEY=local-demo-only-not-a-secret-jwt-signing-key
+      - OTP_PEPPER=local-demo-only-not-a-secret-otp-pepper
+      # Mocked SMS delivery: this exact code is accepted for every account. This
+      # is the single reason the demo is usable without an SMS gateway.
       - DEV_FIXED_OTP=123456
       - CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
-      - ENABLE_DISAPPEARING_MESSAGES=true
+      - UPLOAD_DIR=/app/uploads
+      # Applies migrations then seeds if (and only if) the database is empty.
+      - MIGRATE_AND_SEED_ON_BOOT=true
     volumes:
+      # Named volumes, so `docker compose up --build` does not wipe accounts,
+      # messages and uploads. The DATABASE_URL above points inside /app/data.
       - backend-data:/app/data
       - backend-uploads:/app/uploads
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 15s
       timeout: 5s
-      retries: 3
+      retries: 5
+      # Migrations run before uvicorn binds, so allow for a slow first boot
+      # instead of flapping the container as unhealthy.
+      start_period: 40s
 
   frontend:
     build:
@@ -31,7 +62,8 @@ services:
       args:
         - NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
         - NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
-    container_name: scalar-frontend
+        - NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:8000
+    container_name: chitchat-frontend
     restart: unless-stopped
     ports:
       - "3000:3000"
@@ -39,8 +71,11 @@ services:
       - NODE_ENV=production
       - NEXT_PUBLIC_API_URL=http://localhost:8000/api/v1
       - NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
+      - NEXT_PUBLIC_MEDIA_BASE_URL=http://localhost:8000
     depends_on:
-      - backend
+      backend:
+        # Wait for migrations to finish, not merely for the container to exist.
+        condition: service_healthy
 
 volumes:
   backend-data:

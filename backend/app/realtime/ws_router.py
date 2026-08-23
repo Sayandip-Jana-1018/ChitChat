@@ -31,28 +31,39 @@ logger = logging.getLogger("vellum.realtime")
 
 router = APIRouter()
 
+# Call signalling frames, all relayed through CallService.relay_signal.
+CALL_EVENTS = frozenset(
+    {
+        EventType.CALL_START,
+        EventType.CALL_ACCEPT,
+        EventType.CALL_REJECT,
+        EventType.CALL_BUSY,
+        EventType.CALL_SIGNAL,
+        EventType.CALL_MEDIA_STATE,
+        EventType.CALL_LEAVE,
+        EventType.CALL_END,
+    }
+)
+
 # The only event types a client is permitted to originate. Everything else is
 # server -> client, so a forged frame (e.g. a fake presence.update) is rejected.
-CLIENT_EVENTS = {
-    EventType.PING,
-    EventType.TYPING_START,
-    EventType.TYPING_STOP,
-    EventType.MESSAGE_DELIVERED,
-    EventType.CALL_START,
-    EventType.CALL_ACCEPT,
-    EventType.CALL_REJECT,
-    EventType.CALL_BUSY,
-    EventType.CALL_SIGNAL,
-    EventType.CALL_MEDIA_STATE,
-    EventType.CALL_END,
-}
+CLIENT_EVENTS = frozenset(
+    {
+        EventType.PING,
+        EventType.TYPING_START,
+        EventType.TYPING_STOP,
+        EventType.MESSAGE_DELIVERED,
+    }
+    | CALL_EVENTS
+)
 
 
 async def _handle_client_frame(
     frame: dict, *, connection: Connection, db: AsyncSession
 ) -> None:
-    from app.repositories.conversation_repo import ConversationRepository
-    from app.repositories.user_repo import UserRepository
+    # Imported here rather than at module scope to avoid a circular import:
+    # the services import the connection manager, which this module also uses.
+    from app.services.call_service import CallService
     from app.services.message_service import MessageService
 
     raw_type = frame.get("type")
@@ -96,57 +107,21 @@ async def _handle_client_frame(
             )
         return
 
-    # Call signaling event routing
-    if event_type in (
-        EventType.CALL_START,
-        EventType.CALL_ACCEPT,
-        EventType.CALL_REJECT,
-        EventType.CALL_BUSY,
-        EventType.CALL_SIGNAL,
-        EventType.CALL_MEDIA_STATE,
-        EventType.CALL_LEAVE,
-        EventType.CALL_END,
-    ):
-        conversation_id = payload.get("conversationId") or payload.get("conversation_id")
-        to_user_id = payload.get("toUserId") or payload.get("to_user_id")
-        
-        # Caller info
-        caller = await UserRepository(db).get(connection.user_id)
-        caller_data = {
-            "id": caller.id,
-            "displayName": caller.display_name,
-            "username": caller.username,
-            "avatarUrl": caller.avatar_url,
-        } if caller else {"id": connection.user_id, "displayName": "Caller"}
-
-        # If directed to a single user
-        if isinstance(to_user_id, str):
-            await manager.send_to_user(
-                to_user_id,
-                event(
-                    event_type,
-                    fromUserId=connection.user_id,
-                    fromUser=caller_data,
-                    **payload,
-                ),
-            )
-            return
-
-        # If broadcast to a conversation room
-        if isinstance(conversation_id, str):
-            participant_ids = await ConversationRepository(db).active_participant_ids(conversation_id)
-            for pid in participant_ids:
-                if pid != connection.user_id:
-                    await manager.send_to_user(
-                        pid,
-                        event(
-                            event_type,
-                            fromUserId=connection.user_id,
-                            fromUser=caller_data,
-                            **payload,
-                        ),
-                    )
-            return
+    # Call signalling.
+    #
+    # Routing used to happen inline here, reading `conversationId` / `toUserId`
+    # straight off the client frame and sending wherever it was told, with no
+    # membership or blocking check and with `**payload` spread verbatim into the
+    # outbound event. It now goes through CallService, which authorizes the sender,
+    # constrains the target to fellow participants, honours blocking, and allowlists
+    # the relayable payload keys. See CallService.relay_signal.
+    if event_type in CALL_EVENTS:
+        await CallService(db).relay_signal(
+            sender_id=connection.user_id,
+            event_type=event_type,
+            payload=payload,
+        )
+        return
 
 
 

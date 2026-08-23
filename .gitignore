@@ -27,9 +27,13 @@ build/
 next-env.d.ts
 
 # ---- Environment ----
+# Deny every variant, then allow the template back. The previous rules listed
+# `.env`, `.env.local` and `.env.*.local` individually, which did not match
+# `.env.production` -- so real signing keys were committed. Enumerating filenames
+# is the wrong shape for this rule; deny-all-then-allow cannot be outflanked by a
+# new suffix.
 .env
-.env.local
-.env.*.local
+.env.*
 !.env.example
 
 # ---- Editors / OS ----

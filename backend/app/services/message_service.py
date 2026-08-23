@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
+from sqlalchemy import desc, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -662,22 +663,27 @@ class MessageService:
     async def list_pinned(self, *, conversation_id: str, user_id: str) -> list[MessageRead]:
         await self.conversation_service.get_participant_or_403(conversation_id, user_id)
 
-        from sqlalchemy import select, desc
-        from sqlalchemy.orm import selectinload
-
-        stmt = (
-            select(PinnedMessage)
-            .where(PinnedMessage.conversation_id == conversation_id)
-            .options(selectinload(PinnedMessage.message))
-            .order_by(desc(PinnedMessage.created_at))
+        pinned_ids = list(
+            await self.db.scalars(
+                select(PinnedMessage.message_id)
+                .where(PinnedMessage.conversation_id == conversation_id)
+                .order_by(desc(PinnedMessage.created_at))
+            )
         )
-        res = await self.db.execute(stmt)
-        pinned_rows = res.scalars().all()
 
+        # Funnel the pinned ids through the one visibility definition rather than
+        # hand-filtering. This previously only excluded deleted-for-everyone rows,
+        # so a pinned disappearing message stayed readable forever past its expiry
+        # and a pinned message the viewer deleted for themselves still showed. The
+        # pin order (newest first) is re-imposed here because visible_among does not
+        # preserve it.
+        visible = await self.messages.visible_among(
+            viewer_id=user_id, message_ids=pinned_ids
+        )
         return [
-            serialize_message(row.message, viewer_id=user_id, is_pinned=True)
-            for row in pinned_rows
-            if row.message and not row.message.deleted_for_everyone
+            serialize_message(visible[mid], viewer_id=user_id, is_pinned=True)
+            for mid in pinned_ids
+            if mid in visible
         ]
 
     # ------------------------------------------------------------------
@@ -706,29 +712,29 @@ class MessageService:
             return {"starred": True, "messageId": message_id}
 
     async def list_starred(self, *, user_id: str, limit: int = 50) -> list[MessageRead]:
-        from sqlalchemy import select, desc
-        from sqlalchemy.orm import selectinload
-
-        stmt = (
-            select(StarredMessage)
-            .where(StarredMessage.user_id == user_id)
-            .options(
-                selectinload(StarredMessage.message).selectinload(Message.sender),
-                selectinload(StarredMessage.message).selectinload(Message.attachments),
-                selectinload(StarredMessage.message).selectinload(Message.reactions),
-                selectinload(StarredMessage.message).selectinload(Message.mentions),
-                selectinload(StarredMessage.message).selectinload(Message.link_previews),
+        starred_ids = list(
+            await self.db.scalars(
+                select(StarredMessage.message_id)
+                .where(StarredMessage.user_id == user_id)
+                .order_by(desc(StarredMessage.created_at))
+                .limit(limit)
             )
-            .order_by(desc(StarredMessage.created_at))
-            .limit(limit)
         )
-        res = await self.db.execute(stmt)
-        rows = res.scalars().all()
 
+        # Same visibility funnel as list_pinned. Starred messages are
+        # cross-conversation, and visible_messages_for scopes to conversations the
+        # user participates in with active_only=False -- so a message the user
+        # starred in a group they have since left stays readable. That is
+        # deliberate and consistent with the thread keeping left-group history: the
+        # genuine bug fixed here is expiry and delete-for-me leaking, not the
+        # left-group case.
+        visible = await self.messages.visible_among(
+            viewer_id=user_id, message_ids=starred_ids
+        )
         return [
-            serialize_message(row.message, viewer_id=user_id, is_starred=True)
-            for row in rows
-            if row.message and not row.message.deleted_for_everyone
+            serialize_message(visible[mid], viewer_id=user_id, is_starred=True)
+            for mid in starred_ids
+            if mid in visible
         ]
 
     # ------------------------------------------------------------------

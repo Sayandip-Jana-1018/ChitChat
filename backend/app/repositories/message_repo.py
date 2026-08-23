@@ -67,6 +67,33 @@ class MessageRepository:
         statement = visible_messages_for(viewer_id).where(Message.id == message_id)
         return await self.db.scalar(self._with_relations(statement))
 
+    async def visible_among(
+        self, *, viewer_id: str, message_ids: list[str]
+    ) -> dict[str, Message]:
+        """The subset of `message_ids` the viewer may actually see, keyed by id.
+
+        Cross-cutting read paths -- pinned, starred -- already know *which*
+        messages they want to show, but they must still funnel them through the one
+        visibility definition or they leak: a pinned disappearing message would
+        stay readable past its expiry, and a starred message the viewer deleted for
+        themselves would reappear. Composing `visible_messages_for` here means those
+        paths inherit expiry, delete-for-me and participation scoping for free,
+        exactly as the thread and search do.
+
+        Tombstones are excluded (`include_tombstones=False`): a pinned or starred
+        message that was later deleted for everyone should drop out of the list, not
+        surface as an empty "this message was deleted" entry with no thread context.
+        Returned as a dict so callers can re-impose their own ordering (pin/star
+        recency) without depending on SQL order.
+        """
+        if not message_ids:
+            return {}
+        statement = visible_messages_for(viewer_id, include_tombstones=False).where(
+            Message.id.in_(message_ids)
+        )
+        rows = await self.db.scalars(self._with_relations(statement))
+        return {message.id: message for message in rows}
+
     async def find_by_nonce(self, sender_id: str, client_nonce: str) -> Message | None:
         """Used to make sends idempotent when a client retries after a timeout."""
         return await self.db.scalar(

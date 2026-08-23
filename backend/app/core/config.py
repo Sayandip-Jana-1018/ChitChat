@@ -17,11 +17,22 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_DEFAULTS = {
+    # Shipped placeholders.
     "change-me-to-a-long-random-string-before-running",
     "dev-insecure-secret-change-me",
     "change-me-to-another-long-random-string",
     "dev-insecure-pepper-change-me",
+    # Burned values. These were committed to git (docker-compose.yml and
+    # backend/.env.production) and are therefore public forever, regardless of
+    # any later rotation. They are listed here so the application physically
+    # cannot be started in production with them again.
+    "chitchat-super-secure-production-jwt-token-key-2026-xyz",
+    "chitchat-production-otp-pepper-security-key-2026-abc",
 }
+
+# A real CSPRNG secret is far longer than this; the floor only catches values a
+# human typed. `secrets.token_urlsafe(64)` yields ~86 characters.
+_MIN_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -54,6 +65,12 @@ class Settings(BaseSettings):
 
     # --- HTTP -------------------------------------------------------------
     CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    # Optional, and empty by default. Only set this to a pattern scoped to your
+    # own deployment (e.g. r"^https://chitchat-[a-z0-9-]+\.vercel\.app$"). A broad
+    # pattern such as r"^https://.*\.vercel\.app$" is equivalent to trusting every
+    # user of that hosting platform, because the parent domain is a public suffix.
+    CORS_ORIGIN_REGEX: str = ""
 
     # --- Uploads ----------------------------------------------------------
     UPLOAD_DIR: Path = Path("./uploads")
@@ -96,16 +113,53 @@ class Settings(BaseSettings):
         return self.is_production
 
     def validate_production_safety(self) -> None:
-        """Fail fast rather than run production on the shipped placeholder secrets."""
+        """Refuse to start a production process that is trivially compromised.
+
+        This must be called from the application lifespan. It was previously
+        bypassed, and the deployed configuration ended up running
+        ENVIRONMENT=production with a git-committed signing key *and*
+        DEV_FIXED_OTP=123456 -- which together let anyone sign in as any user by
+        typing a known six-digit code. A guard that is easy to skip is not a
+        guard, so the checks below are aggregated and raised as one hard failure:
+        crashing on boot is dramatically cheaper than serving an open door.
+
+        Development and test environments are intentionally exempt; a fresh clone
+        must still run with zero configuration.
+        """
         if not self.is_production:
             return
+
         problems: list[str] = []
-        if self.JWT_SECRET_KEY in _INSECURE_DEFAULTS:
-            problems.append("JWT_SECRET_KEY is still the placeholder value")
-        if self.OTP_PEPPER in _INSECURE_DEFAULTS:
-            problems.append("OTP_PEPPER is still the placeholder value")
+
+        for name, value in (
+            ("JWT_SECRET_KEY", self.JWT_SECRET_KEY),
+            ("OTP_PEPPER", self.OTP_PEPPER),
+        ):
+            if value in _INSECURE_DEFAULTS:
+                problems.append(
+                    f"{name} is a known-public value. Generate a new one with "
+                    "`python -c \"import secrets; print(secrets.token_urlsafe(64))\"`"
+                )
+            elif len(value) < _MIN_SECRET_LENGTH:
+                problems.append(
+                    f"{name} is only {len(value)} characters; use at least "
+                    f"{_MIN_SECRET_LENGTH} of CSPRNG output"
+                )
+
+        if self.DEV_FIXED_OTP:
+            problems.append(
+                "DEV_FIXED_OTP is set, which accepts one hard-coded code for every "
+                "account. It must be empty in production"
+            )
+
+        if "*" in self.CORS_ORIGINS:
+            problems.append("CORS_ORIGINS must not contain a wildcard")
+
         if problems:
-            raise RuntimeError("Unsafe production configuration: " + "; ".join(problems))
+            raise RuntimeError(
+                "Refusing to start: unsafe production configuration.\n  - "
+                + "\n  - ".join(problems)
+            )
 
 
 @lru_cache

@@ -1,0 +1,35 @@
+# ChitChat -- PRODUCTION overlay.
+#
+# Usage:
+#     docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Requires backend/.env (gitignored, never committed) containing at minimum:
+#
+#     JWT_SECRET_KEY=<python -c "import secrets; print(secrets.token_urlsafe(64))">
+#     OTP_PEPPER=<a second, different value from the same command>
+#     CORS_ORIGINS=https://your-frontend-domain
+#
+# There is no fallback for those values on purpose. `env_file` fails loudly if the
+# file is absent, and app/core/config.py::validate_production_safety() refuses to
+# boot if a secret is short, is one of the known-public values, or if
+# DEV_FIXED_OTP is set. Between the two, a production process cannot start in the
+# state this project was previously deployed in.
+
+services:
+  backend:
+    environment:
+      - ENVIRONMENT=production
+      - DATABASE_URL=sqlite+aiosqlite:////app/data/chitchat.db
+      - UPLOAD_DIR=/app/uploads
+      # Empty string, not "unset": this overrides the demo file's 123456 so the
+      # fixed-OTP bypass cannot survive into production via compose merging.
+      - DEV_FIXED_OTP=
+      # Apply migrations, but never seed demo users into a real deployment.
+      - MIGRATE_AND_SEED_ON_BOOT=false
+    # Read last, so real secrets win over anything inherited above.
+    env_file:
+      - ./backend/.env
+
+  frontend:
+    environment:
+      - NODE_ENV=production
