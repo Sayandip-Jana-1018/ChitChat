@@ -311,7 +311,7 @@ function MessageBubbleImpl({
           {message.isPinned && (
             <Pin size={11} className="text-accent fill-accent drop-shadow-sm" />
           )}
-          <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
+          <time className="tabular-nums">{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
           {message.isEdited && <span>edited</span>}
           {mine &&
             (message.deliveryState === "sending" ? (

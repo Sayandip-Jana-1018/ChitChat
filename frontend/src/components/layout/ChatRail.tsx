@@ -350,7 +350,7 @@ export function ChatRail() {
                           )}
                         </span>
                         {item.lastMessage && (
-                          <time className="shrink-0 text-[11px] text-muted-fg">
+                          <time className="shrink-0 text-[11px] text-muted-fg tabular-nums">
                             {new Date(item.lastMessage.createdAt).toLocaleDateString(undefined, {
                               month: "short",
                               day: "numeric",
@@ -361,7 +361,7 @@ export function ChatRail() {
                       <span className="mt-0.5 flex items-center gap-2">
                         <span className="truncate text-xs text-muted-fg">{conversationPreview(item)}</span>
                         {item.unreadCount > 0 && (
-                          <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg">
+                          <b className="ml-auto grid size-5 shrink-0 place-items-center rounded-full bg-accent text-[10px] text-accent-fg tabular-nums">
                             {item.unreadCount > 99 ? "99+" : item.unreadCount}
                           </b>
                         )}

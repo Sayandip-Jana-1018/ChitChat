@@ -120,7 +120,7 @@ export function PollCard({ message, mine }: Props) {
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0 text-[11px] font-mono font-bold opacity-85">
-                  <span>{option.percentage}%</span>
+                  <span className="tabular-nums">{option.percentage}%</span>
                   <span className="text-[9px] opacity-70">({option.votes})</span>
                 </div>
               </div>

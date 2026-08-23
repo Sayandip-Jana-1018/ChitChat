@@ -85,6 +85,35 @@
   --tracking-caption: 0.01em;
   --tracking-overline: 0.18em;
 
+  /* Type scale. The UI base is 15px (--text-base); message body and inputs sit at
+     16px (--text-md) to clear the iOS auto-zoom floor. Defined as tokens rather
+     than overriding Tailwind's default text-* utilities, so adoption is gradual
+     and the existing layout is not rescaled underneath itself. The two display
+     sizes are fluid, so one value serves phone through desktop without breakpoints. */
+  --text-2xs: 0.6875rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+  --display-sm: clamp(2rem, 4.5vw, 3rem);
+  --display-lg: clamp(2.5rem, 6vw, 4.5rem);
+
+  /* Spacing scale on a 4px base. Rhythm is what the eye reads as "designed" even
+     when it cannot name why; new components space themselves from these. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
   /* Motion. Standard for most UI, out-quart for surfaces settling, spring for
      playful micro-interactions. Durations stay short -- premium reads as crisp,
      not slow. */
@@ -154,6 +183,10 @@ button { cursor: pointer; }
   letter-spacing: var(--tracking-display);
 }
 .font-display-tight { letter-spacing: var(--tracking-heading); }
+
+/* Fluid display sizes from the type scale, paired with display tracking. */
+.text-display-sm { font-size: var(--display-sm); line-height: 1.05; letter-spacing: var(--tracking-display); }
+.text-display-lg { font-size: var(--display-lg); line-height: 1.02; letter-spacing: var(--tracking-display); }
 
 /* Tabular figures stop timestamps, unread counts, call timers and poll
    percentages from jittering as digits change width. */

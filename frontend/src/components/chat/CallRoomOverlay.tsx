@@ -115,7 +115,7 @@ export function CallRoomOverlay({
         <span className="size-2.5 animate-pulse rounded-full bg-[var(--online)]" />
         <div className="text-left">
           <p className="max-w-[130px] truncate text-xs font-bold text-white">{conversationTitle}</p>
-          <p className="text-[10px] text-white/70">{isConnected ? formatDuration(durationSeconds) : "Calling…"}</p>
+          <p className="text-[10px] text-white/70 tabular-nums">{isConnected ? formatDuration(durationSeconds) : "Calling…"}</p>
         </div>
         <button
           type="button"
