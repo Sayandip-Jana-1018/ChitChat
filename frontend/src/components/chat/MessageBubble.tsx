@@ -2,9 +2,15 @@
 
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
-import { memo, useState } from "react";
-import { AlertCircle, Check, CheckCheck, Clock, FileText, Info, Phone, PhoneMissed, Pin, RotateCcw, Star, Trash2, Video } from "lucide-react";
+import { memo, useRef, useState } from "react";
+import { AlertCircle, Check, CheckCheck, Clock, FileText, Info, Phone, PhoneMissed, Pin, Reply, RotateCcw, Star, Trash2, Video } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
+import { haptic } from "@/lib/haptics";
+
+/** Drag distance (px) past which releasing fires a reply. */
+const SWIPE_REPLY_THRESHOLD = 56;
+/** How far the bubble is allowed to travel, so the gesture feels rubber-banded. */
+const SWIPE_MAX = 84;
 import { AudioPlayer } from "./AudioPlayer";
 import { MessageTools } from "./MessageTools";
 import { PollCard } from "./PollCard";
@@ -54,6 +60,40 @@ function MessageBubbleImpl({
   onDiscard,
 }: Props) {
   const [isMobileActive, setIsMobileActive] = useState(false);
+
+  // Swipe-right-to-reply: the muscle memory every messenger user already has.
+  // Touch only; a pointer with a mouse never enters this path. The gesture locks
+  // to the horizontal axis on first move so it never fights the thread's vertical
+  // scroll, and rubber-bands to a maximum so it feels physical.
+  const [swipeX, setSwipeX] = useState(0);
+  const swipe = useRef({ startX: 0, startY: 0, axis: "" as "" | "x" | "y" });
+
+  const onTouchStart = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    swipe.current = { startX: touch.clientX, startY: touch.clientY, axis: "" };
+  };
+  const onTouchMove = (event: React.TouchEvent) => {
+    const touch = event.touches[0];
+    const dx = touch.clientX - swipe.current.startX;
+    const dy = touch.clientY - swipe.current.startY;
+    if (!swipe.current.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      swipe.current.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    }
+    if (swipe.current.axis !== "x") return; // vertical intent -> let the list scroll
+    // Rightward only; resist past the max so the pull has weight.
+    const eased = dx <= 0 ? 0 : dx <= SWIPE_MAX ? dx : SWIPE_MAX + (dx - SWIPE_MAX) * 0.2;
+    setSwipeX(Math.min(eased, SWIPE_MAX + 12));
+  };
+  const onTouchEnd = () => {
+    if (swipeX >= SWIPE_REPLY_THRESHOLD) {
+      haptic("success");
+      onReply(message);
+    }
+    setSwipeX(0);
+    swipe.current.axis = "";
+  };
+  const swipeProgress = Math.min(swipeX / SWIPE_REPLY_THRESHOLD, 1);
 
   // If deleted, suppress completely
   if (message.isDeleted) {
@@ -112,12 +152,34 @@ function MessageBubbleImpl({
   return (
     <div
       id={`msg-${message.id}`}
-      className={`group animate-bubble-in relative flex items-end gap-1.5 transition-all duration-300 ${
-        mine ? "justify-end" : "justify-start"
-      } ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
+      onTouchStart={onTouchStart}
+      onTouchMove={onTouchMove}
+      onTouchEnd={onTouchEnd}
+      className={`group animate-bubble-in relative ${groupedWithPrevious ? "mt-1" : "mt-4"} ${
         isHighlighted ? "rounded-3xl p-1 ring-2 ring-accent shadow-[0_0_24px_var(--accent)]" : ""
       }`}
     >
+      {/* Reply affordance, revealed as the bubble is pulled right. Anchored to the
+          row so it stays put while the content below slides over it. */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute left-1 top-1/2 z-10 grid size-7 place-items-center rounded-full bg-[var(--accent-soft)] text-accent"
+        style={{
+          opacity: swipeProgress,
+          transform: `translateY(-50%) scale(${0.55 + 0.45 * swipeProgress})`,
+        }}
+      >
+        <Reply size={15} />
+      </span>
+      {/* Inner row carries the swipe transform, so it never fights the entrance
+          animation's transform on the outer element. */}
+      <div
+        style={{
+          transform: swipeX ? `translateX(${swipeX}px)` : undefined,
+          transition: swipeX ? "none" : "transform var(--dur-base) var(--ease-out-quart)",
+        }}
+        className={`flex items-end gap-1.5 ${mine ? "justify-end" : "justify-start"}`}
+      >
       {!mine && (
         <div className="order-2 shrink-0">
           <MessageTools
@@ -386,6 +448,7 @@ function MessageBubbleImpl({
           />
         </div>
       )}
+      </div>
     </div>
   );
 }
