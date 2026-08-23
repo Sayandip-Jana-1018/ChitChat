@@ -39,12 +39,17 @@ filterwarnings = [
     # connections normally, and none of the async fixtures here leak.
     #
     # First line stops __del__ from raising when the finalizer runs inside a test's
-    # warning context; second line drops pytest's re-raise of the same event when
-    # the collection happens between tests, where the message-scoped filter is not
-    # the active one. Both are needed for a deterministic suite; the ResourceWarning
-    # one stays message-scoped so a genuine leak from our own code still fails.
+    # warning context; the next two drop pytest's re-raise of the same aiosqlite
+    # teardown when it happens between tests, where the message-scoped filter is not
+    # the active one. The unraisable form is aiosqlite's __del__; the thread form is
+    # its per-connection worker thread ("_connection_worker_thread") throwing as the
+    # portal loop is torn down. Both are GC/timing dependent, so which websocket
+    # test they land on varies run to run. All three are needed for a deterministic
+    # suite; the ResourceWarning one stays message-scoped so a genuine leak from our
+    # own code still fails.
     "ignore:.*was deleted before being closed.*:ResourceWarning",
     "ignore::pytest.PytestUnraisableExceptionWarning",
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning",
 ]
 
 [tool.ruff]

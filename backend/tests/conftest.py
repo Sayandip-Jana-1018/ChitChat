@@ -35,6 +35,7 @@ import pytest  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker  # noqa: E402
 from sqlalchemy.pool import StaticPool  # noqa: E402
 
+from app.core import ratelimit  # noqa: E402
 from app.db.session import get_db, register_sqlite_pragmas  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.realtime.presence import presence  # noqa: E402
@@ -76,11 +77,14 @@ async def db(
 
 
 @pytest.fixture(autouse=True)
-def reset_presence() -> AsyncGenerator[None, None]:
-    """Presence is process-global; leaking it between tests causes phantom onlines."""
+def reset_process_state() -> AsyncGenerator[None, None]:
+    """Presence and rate-limit buckets are process-global; leaking either between
+    tests causes phantom onlines or spurious 429s once a user id recurs."""
     presence.clear()
+    ratelimit.reset()
     yield
     presence.clear()
+    ratelimit.reset()
 
 
 @pytest.fixture

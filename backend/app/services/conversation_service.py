@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import BadRequest, ErrorCode, Forbidden, NotFound
 from app.core.utils import utcnow
-from app.models import Conversation, ConversationParticipant, User
+from app.models import Conversation, ConversationParticipant, Message, User
 from app.models.enums import ConversationType, ParticipantRole, ReceiptStatus
 from app.realtime.connection_manager import manager
 from app.realtime.events import EventType, event
@@ -84,8 +84,16 @@ class ConversationService:
         *,
         viewer_id: str,
         include_last_message: bool = True,
+        unread_map: dict[str, int] | None = None,
+        mention_map: dict[str, int] | None = None,
+        preview_map: dict[str, Message] | None = None,
     ) -> ConversationRead:
-        participant = await self.conversations.get_participant(conversation.id, viewer_id)
+        # Participants are already eager-loaded (`_with_relations`), and this method
+        # iterates them below regardless, so the viewer's own row is found in memory
+        # rather than with a separate SELECT per conversation.
+        participant = next(
+            (p for p in conversation.participants if p.user_id == viewer_id), None
+        )
         active = [p for p in conversation.participants if p.left_at is None]
 
         counterpart: User | None = None
@@ -96,9 +104,13 @@ class ConversationService:
 
         last_message = None
         if include_last_message:
-            found = await self.messages.latest_visible(
-                conversation_id=conversation.id, viewer_id=viewer_id
-            )
+            # From the batch map on the list path; a per-row lookup otherwise.
+            if preview_map is not None:
+                found = preview_map.get(conversation.id)
+            else:
+                found = await self.messages.latest_visible(
+                    conversation_id=conversation.id, viewer_id=viewer_id
+                )
             if found is not None:
                 last_message = serialize_message(found, viewer_id=viewer_id)
 
@@ -127,8 +139,19 @@ class ConversationService:
             ],
             participant_count=len(active),
             my_role=participant.role if participant else ParticipantRole.MEMBER,
-            unread_count=await self.conversations.unread_count(participant) if participant else 0,
-            mention_count=await self.conversations.mention_count(participant) if participant else 0,
+            # When a batch map is supplied (the conversation list), read the count
+            # from it -- a missing key means zero unread. Single-conversation
+            # callers pass no map and fall back to the per-row query.
+            unread_count=(
+                unread_map.get(conversation.id, 0)
+                if unread_map is not None
+                else (await self.conversations.unread_count(participant) if participant else 0)
+            ),
+            mention_count=(
+                mention_map.get(conversation.id, 0)
+                if mention_map is not None
+                else (await self.conversations.mention_count(participant) if participant else 0)
+            ),
             is_pinned=participant.is_pinned if participant else False,
             is_muted=participant.is_muted if participant else False,
             muted_until=participant.muted_until if participant else None,
@@ -147,7 +170,23 @@ class ConversationService:
         rows = await self.conversations.list_for_user(
             user_id, conversation_filter=conversation_filter
         )
-        return [await self.serialize(row, viewer_id=user_id) for row in rows]
+        # Whole-list aggregates instead of per-row queries: two grouped COUNTs for
+        # unread/mentions, and one batched lookup for the last-message previews.
+        unread_map = await self.conversations.unread_counts_for_user(user_id)
+        mention_map = await self.conversations.mention_counts_for_user(user_id)
+        preview_map = await self.messages.latest_visible_map(
+            conversation_ids=[row.id for row in rows], viewer_id=user_id
+        )
+        return [
+            await self.serialize(
+                row,
+                viewer_id=user_id,
+                unread_map=unread_map,
+                mention_map=mention_map,
+                preview_map=preview_map,
+            )
+            for row in rows
+        ]
 
     async def get_for_user(self, conversation_id: str, user_id: str) -> ConversationRead:
         conversation, _ = await self.get_participant_or_403(

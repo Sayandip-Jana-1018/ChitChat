@@ -219,8 +219,9 @@ class CallService:
         caller, and an explicit rejection would confirm that a conversation or user
         exists -- the same reason the REST layer answers 404 rather than 403.
         """
+        from app.core.ratelimit import allow
         from app.realtime.connection_manager import manager
-        from app.realtime.events import event
+        from app.realtime.events import EventType, event
         from app.repositories.contact_repo import ContactRepository
         from app.repositories.conversation_repo import ConversationRepository
         from app.repositories.user_repo import UserRepository
@@ -228,6 +229,15 @@ class CallService:
         conversation_id = payload.get("conversationId") or payload.get("conversation_id")
         if not isinstance(conversation_id, str):
             logger.debug("Dropping call signal without a conversation id")
+            return
+
+        # Rate-limit only the ring itself, not the ICE candidates that follow -- a
+        # single call legitimately emits many candidate frames, but a burst of
+        # call.start is how you would spam someone's device with ringing.
+        if event_type == EventType.CALL_START and not allow(
+            sender_id, "calls:start", limit=10, window=60
+        ):
+            logger.info("Dropping call.start from %s: rate limited", sender_id)
             return
 
         conversations = ConversationRepository(self.db)

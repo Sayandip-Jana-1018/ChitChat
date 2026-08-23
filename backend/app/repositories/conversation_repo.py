@@ -193,6 +193,64 @@ class ConversationRepository:
             )
         ) or 0
 
+    async def unread_counts_for_user(self, user_id: str) -> dict[str, int]:
+        """Unread counts for every conversation the user is in, in one query.
+
+        The conversation list used to call `unread_count()` once per row, so a
+        30-conversation inbox cost 30 COUNT(*) queries (and another 30 for
+        mentions, plus a participant lookup each -- ~90 queries for one screen).
+        This collapses the unread half to a single grouped aggregate.
+
+        It reuses `_unread_conditions()` as the join predicate so the definition of
+        "unread" lives in exactly one place: the per-row and batched forms cannot
+        drift apart and start disagreeing about what deserves a badge.
+        """
+        statement = (
+            select(ConversationParticipant.conversation_id, func.count(Message.id))
+            .join(Message, self._unread_conditions(user_id))
+            .where(
+                ConversationParticipant.user_id == user_id,
+                ConversationParticipant.left_at.is_(None),
+            )
+            .group_by(ConversationParticipant.conversation_id)
+        )
+        result = await self.db.execute(statement)
+        return {conversation_id: count for conversation_id, count in result.all()}
+
+    async def mention_counts_for_user(self, user_id: str) -> dict[str, int]:
+        """Unread @mention counts for every conversation, in one query.
+
+        Mirrors `mention_count()`'s predicates exactly (sender is not the viewer,
+        not deleted-for-everyone, not expired, after the read pointer) so the batch
+        and per-row forms agree.
+        """
+        statement = (
+            select(ConversationParticipant.conversation_id, func.count())
+            .select_from(ConversationParticipant)
+            .join(Message, Message.conversation_id == ConversationParticipant.conversation_id)
+            .join(
+                MessageMention,
+                and_(
+                    MessageMention.message_id == Message.id,
+                    MessageMention.user_id == user_id,
+                ),
+            )
+            .where(
+                ConversationParticipant.user_id == user_id,
+                ConversationParticipant.left_at.is_(None),
+                Message.sender_id != user_id,
+                Message.deleted_for_everyone.is_(False),
+                not_expired(),
+                or_(
+                    ConversationParticipant.last_read_message_id.is_(None),
+                    Message.id > ConversationParticipant.last_read_message_id,
+                ),
+            )
+            .group_by(ConversationParticipant.conversation_id)
+        )
+        result = await self.db.execute(statement)
+        return {conversation_id: count for conversation_id, count in result.all()}
+
     # ------------------------------------------------------------------
     # Writes
     # ------------------------------------------------------------------
