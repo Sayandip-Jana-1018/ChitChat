@@ -91,7 +91,7 @@ export function ConversationHeader({
         <Link
           href="/chats"
           aria-label="Back to conversations"
-          className="grid size-9 shrink-0 place-items-center rounded-full text-foreground transition hover:bg-[var(--surface-strong)] active:scale-95 md:hidden"
+          className="tap-target grid size-9 shrink-0 place-items-center rounded-full text-foreground transition hover:bg-[var(--surface-strong)] active:scale-95 md:hidden"
         >
           <ArrowLeft size={19} />
         </Link>
@@ -134,14 +134,14 @@ export function ConversationHeader({
       </div>
 
       {/* Right side: Voice Call + Video Call + Search + Actions */}
-      <div className="flex items-center gap-1 sm:gap-2">
+      <div className="flex items-center gap-2">
         {/* Voice Call Button */}
         <button
           type="button"
           onClick={() => onStartCall?.("audio")}
           aria-label="Start voice call"
           title="Voice call"
-          className="grid size-8 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95 sm:size-9"
+          className="tap-target grid size-9 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95"
         >
           <Phone size={15} />
         </button>
@@ -152,7 +152,7 @@ export function ConversationHeader({
           onClick={() => onStartCall?.("video")}
           aria-label="Start video call"
           title="Video call"
-          className="grid size-8 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95 sm:size-9"
+          className="tap-target grid size-9 place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] hover:text-accent active:scale-95"
         >
           <Video size={15} />
         </button>

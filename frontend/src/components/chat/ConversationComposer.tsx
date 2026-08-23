@@ -274,7 +274,7 @@ export function ConversationComposer({
                   disabled={uploading || blockedByMe}
                   aria-label="Add attachments or actions"
                   title="Add attachment or poll"
-                  className="group grid size-10 shrink-0 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95 disabled:opacity-45"
+                  className="group tap-target grid size-10 shrink-0 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95 disabled:opacity-45"
                 >
                   <Plus size={20} className="transition-transform duration-200 group-hover:rotate-90 group-data-[state=open]:rotate-45" />
                 </button>
@@ -339,7 +339,7 @@ export function ConversationComposer({
                 }}
                 aria-label="Emojis, stickers, and GIFs"
                 title="Emojis & Stickers"
-                className={`grid size-10 place-items-center rounded-2xl transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95 disabled:opacity-45 ${
+                className={`tap-target grid size-10 place-items-center rounded-2xl transition hover:bg-[var(--surface)] hover:text-foreground active:scale-95 disabled:opacity-45 ${
                   isMediaPickerOpen ? "bg-[var(--surface)] text-accent shadow-inner" : "text-muted-fg"
                 }`}
               >
@@ -457,7 +457,7 @@ export function ConversationComposer({
                 disabled={blockedByMe}
                 aria-label="Record voice note"
                 title="Hold or click to record voice"
-                className="grid size-10 shrink-0 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-accent active:scale-90 disabled:opacity-45"
+                className="tap-target grid size-10 shrink-0 place-items-center rounded-2xl text-muted-fg transition hover:bg-[var(--surface)] hover:text-accent active:scale-90 disabled:opacity-45"
               >
                 <Mic size={20} />
               </button>
