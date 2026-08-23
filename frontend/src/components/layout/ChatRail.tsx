@@ -63,6 +63,13 @@ export function ChatRail() {
   const params = useSearchParams();
   const filter = params.get("filter") ?? "all";
   const [activeTab, setActiveTab] = useState<"chats" | "calls">("chats");
+  // The phone bottom tab bar navigates with ?tab=; mirror it into the rail's tab so
+  // the two controls stay in agreement. The rail's own tab buttons still set state
+  // directly, which is fine -- this only re-syncs when the query actually changes.
+  useEffect(() => {
+    const requested = params.get("tab");
+    if (requested === "calls" || requested === "chats") setActiveTab(requested);
+  }, [params]);
   const [items, setItems] = useState<Conversation[]>([]);
   const [viewer, setViewer] = useState<User | null>(null);
   const [query, setQuery] = useState("");
@@ -306,7 +313,7 @@ export function ChatRail() {
             />
           </div>
 
-          <div className="silent-scroll mt-4 flex-1 overflow-y-auto px-3 pb-5 md:px-2 md:pb-3">
+          <div className="silent-scroll mt-4 flex-1 overflow-y-auto px-3 pb-24 md:px-2 md:pb-3">
             {!loaded && !error ? (
               <ConversationListSkeleton />
             ) : error ? (
