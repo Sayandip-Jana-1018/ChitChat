@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
-import { api, type ApiError, type Attachment, type Conversation, type Message, type User } from "@/lib/api";
+import { api, type ApiError, type Attachment, type Conversation, type Message, type SendPayload, type User } from "@/lib/api";
 import { type RealtimeFrame, useRealtime } from "@/components/realtime/RealtimeProvider";
 import { useAudioRecorder } from "@/hooks/useAudioRecorder";
 import { ConversationHeader } from "./ConversationHeader";
@@ -22,6 +22,7 @@ import { PinnedMessagesBanner } from "./PinnedMessagesBanner";
 import { StarredMessagesDialog } from "./StarredMessagesDialog";
 import { MessageListSkeleton } from "@/components/ui/Skeleton";
 import { pulseBackground } from "@/lib/motion";
+import { buildOptimisticMessage, discardMessage, postMessage, retryMessage } from "@/lib/sendMessage";
 import { WebRTCManager, type CallParticipant, type CallType, type WebRTCSignalData } from "@/lib/webrtcManager";
 import { callSounds } from "@/lib/callSounds";
 
@@ -223,16 +224,19 @@ export function ConversationPane() {
       const attachment = await api<Attachment>("/uploads", { method: "POST", body: form });
 
       const clientNonce = crypto.randomUUID();
-      const optimistic: Message = {
-        id: clientNonce,
-        conversationId,
+      const payload: SendPayload = {
         body: null,
-        createdAt: new Date().toISOString(),
-        type: "voice",
-        sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
-        status: "sent",
-        isDeleted: false,
         clientNonce,
+        attachmentIds: [attachment.id],
+        replyToId: replyTo?.id ?? null,
+        type: "voice",
+      };
+      const optimistic = buildOptimisticMessage({
+        conversationId,
+        clientNonce,
+        sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
+        body: null,
+        type: "voice",
         attachments: [attachment],
         replyTo: replyTo
           ? {
@@ -242,24 +246,17 @@ export function ConversationPane() {
               isDeleted: replyTo.isDeleted,
             }
           : null,
-      };
+        payload,
+      });
       setMessages((current) => [...current, optimistic]);
       pulseBackground();
       setReplyTo(null);
 
-      const sent = await api<Message>(`/conversations/${conversationId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({
-          body: null,
-          clientNonce,
-          attachmentIds: [attachment.id],
-          replyToId: replyTo?.id ?? null,
-          type: "voice",
-        }),
-      });
-      setMessages((current) => current.map((message) => (message.id === clientNonce ? sent : message)));
-      window.dispatchEvent(new Event("vellum:conversationschanged"));
+      const sent = await postMessage(conversationId, payload, setMessages);
+      if (sent) window.dispatchEvent(new Event("vellum:conversationschanged"));
     } catch (cause) {
+      // Only the upload itself can reach here now; postMessage handles its own
+      // failure by marking the bubble. An upload failure has no bubble yet.
       setError((cause as ApiError).message);
     } finally {
       setSending(false);
@@ -564,16 +561,18 @@ export function ConversationPane() {
     }
 
     const clientNonce = crypto.randomUUID();
-    const optimistic: Message = {
-      id: clientNonce,
-      conversationId,
+    const payload: SendPayload = {
       body: body || null,
-      createdAt: new Date().toISOString(),
-      type: "text",
-      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
-      status: "sent",
-      isDeleted: false,
       clientNonce,
+      attachmentIds: attachments.map((attachment) => attachment.id),
+      replyToId: replyTo?.id ?? null,
+    };
+    const optimistic = buildOptimisticMessage({
+      conversationId,
+      clientNonce,
+      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
+      body: body || null,
+      type: "text",
       attachments,
       replyTo: replyTo
         ? {
@@ -583,36 +582,22 @@ export function ConversationPane() {
             isDeleted: replyTo.isDeleted,
           }
         : null,
-    };
+      payload,
+    });
     setSending(true);
     setError(null);
     setMessages((current) => [...current, optimistic]);
     pulseBackground();
+    // Clear the composer immediately. On failure the message stays on screen as a
+    // failed bubble that owns its payload, so there is nothing to restore -- the
+    // user retries in place rather than re-typing.
     setDraft("");
     setAttachments([]);
     setReplyTo(null);
 
-    try {
-      const sent = await api<Message>(`/conversations/${conversationId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({
-          body: body || null,
-          clientNonce,
-          attachmentIds: attachments.map((attachment) => attachment.id),
-          replyToId: replyTo?.id ?? null,
-        }),
-      });
-      setMessages((current) => current.map((message) => (message.id === clientNonce ? sent : message)));
-      window.dispatchEvent(new Event("vellum:conversationschanged"));
-    } catch (cause) {
-      setMessages((current) => current.filter((message) => message.id !== clientNonce));
-      setDraft(body);
-      setAttachments(attachments);
-      setReplyTo(replyTo);
-      setError((cause as ApiError).message);
-    } finally {
-      setSending(false);
-    }
+    const sent = await postMessage(conversationId, payload, setMessages);
+    if (sent) window.dispatchEvent(new Event("vellum:conversationschanged"));
+    setSending(false);
   }
 
   async function uploadAttachment(event: ChangeEvent<HTMLInputElement>) {
@@ -648,36 +633,23 @@ export function ConversationPane() {
   async function sendSticker(glyph: string) {
     if (blockedByMe || sending || uploading || editingMessage) return;
     const clientNonce = crypto.randomUUID();
-    const optimistic: Message = {
-      id: clientNonce,
+    const payload: SendPayload = { body: glyph, clientNonce };
+    const optimistic = buildOptimisticMessage({
       conversationId,
-      body: glyph,
-      createdAt: new Date().toISOString(),
-      type: "text",
-      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
-      status: "sent",
-      isDeleted: false,
       clientNonce,
-      attachments: [],
-      replyTo: null,
-    };
+      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
+      body: glyph,
+      type: "text",
+      payload,
+    });
     setSending(true);
     setError(null);
     setShowStickerPicker(false);
     setMessages((current) => [...current, optimistic]);
-    try {
-      const sent = await api<Message>(`/conversations/${conversationId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ body: glyph, clientNonce }),
-      });
-      setMessages((current) => current.map((message) => (message.id === clientNonce ? sent : message)));
-      window.dispatchEvent(new Event("vellum:conversationschanged"));
-    } catch (cause) {
-      setMessages((current) => current.filter((message) => message.id !== clientNonce));
-      setError((cause as ApiError).message);
-    } finally {
-      setSending(false);
-    }
+    pulseBackground();
+    const sent = await postMessage(conversationId, payload, setMessages);
+    if (sent) window.dispatchEvent(new Event("vellum:conversationschanged"));
+    setSending(false);
   }
 
   async function sendGif(gifUrl: string) {
@@ -687,34 +659,30 @@ export function ConversationPane() {
     setError(null);
 
     const clientNonce = crypto.randomUUID();
-    const optimistic: Message = {
-      id: clientNonce,
+    const payload: SendPayload = { body: gifUrl, clientNonce };
+    const optimistic = buildOptimisticMessage({
       conversationId,
-      body: gifUrl,
-      createdAt: new Date().toISOString(),
-      type: "text",
-      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
-      status: "sent",
-      isDeleted: false,
       clientNonce,
-      attachments: [],
-      replyTo: null,
-    };
+      sender: viewer ?? { id: "me", displayName: "You", username: null, avatarUrl: null },
+      body: gifUrl,
+      type: "text",
+      payload,
+    });
     setMessages((current) => [...current, optimistic]);
+    pulseBackground();
 
-    try {
-      const sent = await api<Message>(`/conversations/${conversationId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ body: gifUrl, clientNonce }),
-      });
-      setMessages((current) => current.map((message) => (message.id === clientNonce ? sent : message)));
-      window.dispatchEvent(new Event("vellum:conversationschanged"));
-    } catch (cause) {
-      setMessages((current) => current.filter((message) => message.id !== clientNonce));
-      setError((cause as ApiError).message);
-    } finally {
-      setSending(false);
-    }
+    const sent = await postMessage(conversationId, payload, setMessages);
+    if (sent) window.dispatchEvent(new Event("vellum:conversationschanged"));
+    setSending(false);
+  }
+
+  async function handleRetryMessage(message: Message) {
+    const sent = await retryMessage(conversationId, message, setMessages);
+    if (sent) window.dispatchEvent(new Event("vellum:conversationschanged"));
+  }
+
+  function handleDiscardMessage(message: Message) {
+    discardMessage(message.id, setMessages);
   }
 
   function beginEdit(message: Message) {
@@ -1240,6 +1208,8 @@ export function ConversationPane() {
                     onOpenMedia={handleOpenMedia}
                     onTogglePin={handleTogglePin}
                     onToggleStar={handleToggleStar}
+                    onRetry={(target) => void handleRetryMessage(target)}
+                    onDiscard={handleDiscardMessage}
                     groupedWithPrevious={group.messages[index - 1]?.sender?.id === message.sender?.id}
                   />
                 );

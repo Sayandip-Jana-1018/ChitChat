@@ -30,6 +30,14 @@ async function refreshAccessToken() {
   return refreshPromise;
 }
 
+/** Requests that hang longer than this are aborted rather than pinning a spinner. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/** True when a rejection is a cancellation rather than a real failure. */
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
 export async function api<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
   const headers = new Headers(init.headers);
   // FormData carries its own boundary. Setting JSON here corrupts uploads before
@@ -37,9 +45,25 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   const token = getAccessToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: "include" });
+
+  // Every request is cancellable and every request times out.
+  //
+  // Without a signal, switching conversations quickly lets a slow response for
+  // the previous conversation resolve *after* the new one and overwrite it -- the
+  // user ends up reading conversation A's messages under conversation B's header.
+  // That is a correctness bug, not just a stray React warning. The caller's own
+  // signal (from an effect cleanup) is combined with a timeout so a hung request
+  // cannot hold a loading state open forever either.
+  const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, timeoutSignal])
+    : timeoutSignal;
+
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers, credentials: "include", signal });
   if (response.status === 401 && retry && !path.startsWith("/auth/")) {
     const nextToken = await refreshAccessToken();
+    // Forward the original init (including the caller's signal) so the retry is
+    // cancelled alongside the request that spawned it.
     if (nextToken) return api<T>(path, init, false);
   }
   if (!response.ok) {
@@ -49,6 +73,8 @@ export async function api<T>(path: string, init: RequestInit = {}, retry = true)
     error.status = response.status;
     throw error;
   }
+  // 204 has no body; calling .json() on it throws.
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -115,6 +141,24 @@ export type PollData = {
   totalVotes: number;
 };
 
+/**
+ * Client-side delivery state for an optimistic message.
+ *
+ * Distinct from the server's `status` ("sent" | "delivered" | "read"), which is
+ * about the *recipient*. This is about whether our own POST succeeded. Absent on
+ * messages that came from the server, which are by definition delivered.
+ */
+export type DeliveryState = "sending" | "sent" | "failed";
+
+/** The request body needed to re-send a message that failed. */
+export type SendPayload = {
+  body: string | null;
+  clientNonce: string;
+  attachmentIds?: string[];
+  replyToId?: string | null;
+  type?: string;
+};
+
 export type Message = {
   id: string;
   conversationId: string;
@@ -125,6 +169,10 @@ export type Message = {
   status: "sent" | "delivered" | "read" | null;
   isDeleted: boolean;
   clientNonce?: string | null;
+  deliveryState?: DeliveryState;
+  failureReason?: string | null;
+  /** Retained on failure so Retry can re-POST the identical request. */
+  sendPayload?: SendPayload | null;
   isEdited?: boolean;
   isPinned?: boolean;
   isStarred?: boolean;

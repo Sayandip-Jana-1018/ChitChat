@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
 import { useState } from "react";
-import { Check, CheckCheck, FileText, Info, Phone, PhoneMissed, Pin, Star, Video } from "lucide-react";
+import { AlertCircle, Check, CheckCheck, Clock, FileText, Info, Phone, PhoneMissed, Pin, RotateCcw, Star, Trash2, Video } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
 import { MessageTools } from "./MessageTools";
@@ -24,6 +24,8 @@ type Props = {
   onOpenMedia: (attachment: Attachment) => void;
   onTogglePin?: (message: Message) => void;
   onToggleStar?: (message: Message) => void;
+  onRetry?: (message: Message) => void;
+  onDiscard?: (message: Message) => void;
 };
 
 function formatBytes(bytes?: number | null) {
@@ -48,6 +50,8 @@ export function MessageBubble({
   onOpenMedia,
   onTogglePin,
   onToggleStar,
+  onRetry,
+  onDiscard,
 }: Props) {
   const [isMobileActive, setIsMobileActive] = useState(false);
 
@@ -137,6 +141,8 @@ export function MessageBubble({
         className={`max-w-[82%] cursor-pointer select-text rounded-2xl ${
           isGif ? "p-1.5" : "px-4 py-2.5 text-sm"
         } shadow-sm transition-all active:scale-[0.99] ${
+          message.deliveryState === "sending" ? "opacity-70" : ""
+        } ${
           mine
             ? "order-2 rounded-br-md bg-accent text-accent-fg"
             : "order-1 rounded-bl-md bg-[var(--surface-strong)] text-foreground"
@@ -308,7 +314,11 @@ export function MessageBubble({
           <time>{new Date(message.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</time>
           {message.isEdited && <span>edited</span>}
           {mine &&
-            (message.status === "read" ? (
+            (message.deliveryState === "sending" ? (
+              <Clock size={12} className="opacity-70" aria-label="Sending" />
+            ) : message.deliveryState === "failed" ? (
+              <AlertCircle size={13} className="text-[var(--danger)]" aria-label="Not delivered" />
+            ) : message.status === "read" ? (
               <CheckCheck size={13} className="text-blue-500 drop-shadow-sm" />
             ) : message.status === "delivered" ? (
               <CheckCheck size={13} />
@@ -316,6 +326,30 @@ export function MessageBubble({
               <Check size={13} />
             ))}
         </footer>
+
+        {mine && message.deliveryState === "failed" && (
+          <div className="mt-1.5 flex items-center justify-end gap-2 text-[11px]">
+            <span className="font-medium text-[var(--danger)]">Not delivered</span>
+            {onRetry && (
+              <button
+                type="button"
+                onClick={() => onRetry(message)}
+                className="inline-flex items-center gap-1 rounded-full border border-[color-mix(in_oklch,var(--danger)_40%,transparent)] bg-[color-mix(in_oklch,var(--danger)_12%,transparent)] px-2 py-0.5 font-medium text-[var(--danger)] transition hover:bg-[color-mix(in_oklch,var(--danger)_20%,transparent)] active:scale-95"
+              >
+                <RotateCcw size={11} /> Retry
+              </button>
+            )}
+            {onDiscard && (
+              <button
+                type="button"
+                onClick={() => onDiscard(message)}
+                className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-muted-fg transition hover:bg-[var(--surface-strong)] hover:text-foreground active:scale-95"
+              >
+                <Trash2 size={11} /> Delete
+              </button>
+            )}
+          </div>
+        )}
 
         {!!message.reactions?.length && (
           <div className="mt-2 flex flex-wrap gap-1">

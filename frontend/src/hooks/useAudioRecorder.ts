@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 export function useAudioRecorder() {
   const [isRecording, setIsRecording] = useState(false);
@@ -6,6 +6,17 @@ export function useAudioRecorder() {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [waveform, setWaveform] = useState<number[]>([]);
+
+  // Tracked in a ref rather than read from `audioUrl` state, so revocation works
+  // from cleanup paths that run after the component has already unmounted.
+  const objectUrlRef = useRef<string | null>(null);
+
+  const revokePreview = useCallback(() => {
+    if (objectUrlRef.current) {
+      URL.revokeObjectURL(objectUrlRef.current);
+      objectUrlRef.current = null;
+    }
+  }, []);
 
   const mediaRecorder = useRef<MediaRecorder | null>(null);
   const audioContext = useRef<AudioContext | null>(null);
@@ -83,7 +94,13 @@ export function useAudioRecorder() {
       return new Promise((resolve) => {
         mediaRecorder.current!.onstop = () => {
           const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+          // Release the previous preview before minting a new one. An object URL
+          // pins its blob in memory for the lifetime of the document, so a session
+          // of recording voice notes used to accumulate every take -- audio blobs
+          // are large, and nothing ever revoked them.
+          revokePreview();
           const url = URL.createObjectURL(blob);
+          objectUrlRef.current = url;
           setAudioBlob(blob);
           setAudioUrl(url);
           
@@ -121,12 +138,38 @@ export function useAudioRecorder() {
 
   const cancelRecording = useCallback(() => {
     stopRecording();
+    revokePreview();
     setAudioUrl(null);
     setAudioBlob(null);
     setDuration(0);
     setWaveform([]);
     peaks.current = [];
-  }, [stopRecording]);
+  }, [revokePreview, stopRecording]);
+
+  /**
+   * Release the last preview URL once the consumer is finished with it.
+   *
+   * Exposed rather than revoked automatically after `stopRecording`, because the
+   * URL is still bound to an <audio src> while the user previews the take. The
+   * composer calls this after a successful send.
+   */
+  const releasePreview = useCallback(() => {
+    revokePreview();
+    setAudioUrl(null);
+    setAudioBlob(null);
+  }, [revokePreview]);
+
+  // Final safety net: a component unmounted mid-recording (navigating away while
+  // the mic is live) must not leak the URL, the stream, or the AudioContext.
+  useEffect(() => () => {
+    revokePreview();
+    if (timer.current) clearInterval(timer.current);
+    if (animationFrame.current) cancelAnimationFrame(animationFrame.current);
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    if (audioContext.current && audioContext.current.state !== 'closed') {
+      void audioContext.current.close();
+    }
+  }, [revokePreview]);
 
   return {
     isRecording,
@@ -136,6 +179,7 @@ export function useAudioRecorder() {
     waveform,
     startRecording,
     stopRecording,
-    cancelRecording
+    cancelRecording,
+    releasePreview
   };
 }
