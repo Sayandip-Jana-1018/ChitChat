@@ -219,7 +219,7 @@ export function ChatRail() {
           <div className="min-w-0"><p className="truncate text-base font-black leading-none tracking-tight">{viewer?.displayName ?? viewer?.username ?? "Your ChitChat"}</p><p className="mt-1 line-clamp-2 text-xs leading-4 text-muted-fg">{viewer?.about?.trim() || "Your private inbox"}</p></div>
         </button>} />
         <div className="flex shrink-0 items-center gap-1 sm:hidden">
-          <AccountSettingsDialog trigger={<button type="button" aria-label="Open settings" className="grid size-8 touch-manipulation place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition active:scale-95 hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]"><Settings2 size={17} /></button>} />
+          <AccountSettingsDialog trigger={<button type="button" aria-label="Open settings" className="tap-target grid size-8 touch-manipulation place-items-center rounded-full border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] text-foreground shadow-sm transition active:scale-95 hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]"><Settings2 size={17} /></button>} />
           <ThemeToggle />
         </div>
       </header>
