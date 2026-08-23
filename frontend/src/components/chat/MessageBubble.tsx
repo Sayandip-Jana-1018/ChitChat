@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element -- attachment URLs are user-uploaded local media or GIFs */
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { AlertCircle, Check, CheckCheck, Clock, FileText, Info, Phone, PhoneMissed, Pin, RotateCcw, Star, Trash2, Video } from "lucide-react";
 import { mediaUrl, type Attachment, type Message } from "@/lib/api";
 import { AudioPlayer } from "./AudioPlayer";
@@ -36,7 +36,7 @@ function formatBytes(bytes?: number | null) {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-export function MessageBubble({
+function MessageBubbleImpl({
   message,
   groupedWithPrevious,
   viewerId,
@@ -389,3 +389,63 @@ export function MessageBubble({
     </div>
   );
 }
+
+/** Compact signature of the collections whose *contents* drive a re-render. */
+function volatileSignature(message: Message): string {
+  const reactions = (message.reactions ?? [])
+    .map((reaction) => `${reaction.emoji}:${reaction.count}:${reaction.reactedByMe ? 1 : 0}`)
+    .join(",");
+  const attachments = (message.attachments ?? []).map((attachment) => attachment.id).join(",");
+  const previews = (message.linkPreviews ?? [])
+    .map((preview) => `${preview.url}:${preview.status}`)
+    .join(",");
+  // Polls are small and their vote counts change in place; stringify is fine here.
+  const poll = message.poll ? JSON.stringify(message.poll) : "";
+  return `${reactions}|${attachments}|${previews}|${poll}`;
+}
+
+/**
+ * Skip re-rendering a bubble whose visible content has not changed.
+ *
+ * `message` is a fresh object on every optimistic patch and every socket frame, so
+ * the default shallow compare never matches and all bubbles re-render whenever the
+ * pane does -- which, with draft state living in the pane, is once per keystroke.
+ * This compares only the fields the bubble actually renders.
+ *
+ * Handler props (onReply, onReact, ...) are deliberately excluded: they are
+ * recreated on every pane render but each one operates on the message passed to it
+ * as an argument, not on captured state, so a stale identity is harmless. Comparing
+ * them would defeat the memo entirely.
+ */
+function areMessagePropsEqual(previous: Props, next: Props): boolean {
+  if (previous.viewerId !== next.viewerId) return false;
+  if (previous.isHighlighted !== next.isHighlighted) return false;
+  if (previous.groupedWithPrevious !== next.groupedWithPrevious) return false;
+
+  const a = previous.message;
+  const b = next.message;
+  if (a === b) return true;
+
+  return (
+    a.id === b.id &&
+    a.body === b.body &&
+    a.type === b.type &&
+    a.createdAt === b.createdAt &&
+    a.isDeleted === b.isDeleted &&
+    (a.isEdited ?? false) === (b.isEdited ?? false) &&
+    (a.isPinned ?? false) === (b.isPinned ?? false) &&
+    (a.isStarred ?? false) === (b.isStarred ?? false) &&
+    a.deliveryState === b.deliveryState &&
+    a.failureReason === b.failureReason &&
+    a.status === b.status &&
+    a.sender?.id === b.sender?.id &&
+    a.sender?.displayName === b.sender?.displayName &&
+    a.sender?.avatarUrl === b.sender?.avatarUrl &&
+    (a.replyTo?.id ?? null) === (b.replyTo?.id ?? null) &&
+    (a.replyTo?.body ?? null) === (b.replyTo?.body ?? null) &&
+    (a.replyTo?.isDeleted ?? null) === (b.replyTo?.isDeleted ?? null) &&
+    volatileSignature(a) === volatileSignature(b)
+  );
+}
+
+export const MessageBubble = memo(MessageBubbleImpl, areMessagePropsEqual);
