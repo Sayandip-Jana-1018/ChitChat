@@ -1,12 +1,20 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { BellRing, Camera, Check, ChevronRight, LoaderCircle, LogOut, Palette, ShieldCheck, UserRound, X } from "lucide-react";
+import { BellRing, Camera, Check, ChevronRight, Film, LoaderCircle, LogOut, Palette, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { api, setAccessToken, type ApiError, type ThemeMode, type User, type UserSettings } from "@/lib/api";
-import { applyAccent, applyReducedMotion, applyThemeMode, themePresets } from "@/lib/theme";
+import {
+  applyAccent,
+  applyBackgroundMode,
+  applyReducedMotion,
+  applyThemeMode,
+  getStoredBackgroundMode,
+  themePresets,
+  type BackgroundMode,
+} from "@/lib/theme";
 
 type Section = "profile" | "appearance" | "privacy" | "notifications";
 
@@ -136,7 +144,118 @@ export function AccountSettingsDialog({ trigger }: { trigger: ReactNode }) {
 
 function ProfileSection({ user, displayName, username, about, saving, uploadingAvatar, onDisplayName, onUsername, onAbout, onAvatar, onSave }: { user: User | null; displayName: string; username: string; about: string; saving: boolean; uploadingAvatar: boolean; onDisplayName: (value: string) => void; onUsername: (value: string) => void; onAbout: (value: string) => void; onAvatar: () => void; onSave: () => void }) { return <><div className="relative overflow-hidden rounded-[1.75rem] border border-border bg-[color-mix(in_oklch,var(--surface)_55%,transparent)] p-5 shadow-[var(--field-shadow)] sm:p-7"><div aria-hidden="true" className="absolute -right-12 -top-16 size-48 rounded-full bg-[color-mix(in_oklch,var(--accent)_15%,transparent)] blur-3xl" /><div className="relative flex flex-col items-center gap-5 text-center sm:grid sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:text-left"><span className="profile-orbit"><Avatar size="xl" src={user?.avatarUrl} initials={user?.displayName ?? user?.username ?? "V"} /></span><div className="min-w-0"><p className="truncate text-xl font-black tracking-[-.035em]">{user?.displayName || "Your ChitChat profile"}</p><p className="mt-1.5 max-w-xs text-xs leading-5 text-muted-fg">A private identity, carried clearly through every conversation.</p></div><button type="button" disabled={uploadingAvatar} onClick={onAvatar} className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-[color-mix(in_oklch,var(--surface-strong)_88%,transparent)] px-4 text-sm font-bold shadow-sm transition hover:border-accent hover:text-accent disabled:opacity-55">{uploadingAvatar ? <LoaderCircle className="animate-spin" size={16} /> : <Camera size={16} />}{uploadingAvatar ? "Updating" : "Change photo"}</button></div></div><div className="mt-7 grid gap-4 text-center sm:grid-cols-2"><label className="block text-sm font-bold">Display name<input value={displayName} onChange={(event) => onDisplayName(event.target.value)} maxLength={64} className="vellum-field mt-2 h-11 w-full rounded-xl px-3 text-center placeholder:text-center" placeholder="How people see you" /></label><label className="block text-sm font-bold">Username<input value={username} onChange={(event) => onUsername(event.target.value.replace(/^@/, "").toLowerCase())} maxLength={32} className="vellum-field mt-2 h-11 w-full rounded-xl px-3 text-center placeholder:text-center" placeholder="your_username" /><span className="mt-1.5 block text-center text-[11px] leading-4 text-muted-fg">Letters, numbers, and underscores only.</span></label><label className="block text-sm font-bold sm:col-span-2">About<textarea value={about} onChange={(event) => onAbout(event.target.value)} maxLength={160} rows={3} className="vellum-field mt-2 w-full resize-none rounded-xl px-3 py-2.5 text-center placeholder:text-center" placeholder="A thought, a status, or nothing at all." /><span className="mt-1.5 block text-center text-xs text-muted-fg">{about.length}/160</span></label></div><div className="mt-6 flex justify-center border-t border-border pt-5"><button type="button" disabled={saving || !displayName.trim() || !username.trim()} onClick={onSave} className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-accent px-5 text-sm font-bold text-accent-fg shadow-[0_12px_28px_color-mix(in_oklch,var(--accent)_26%,transparent)] transition hover:bg-[var(--accent-strong)] disabled:opacity-55">{saving && <LoaderCircle className="animate-spin" size={16} />}Save changes <ChevronRight size={16} /></button></div></>; }
 
-function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSettings | null; saving: boolean; onUpdate: (patch: Partial<UserSettings>) => Promise<void> }) { const selected = settings?.accentHex ?? themePresets[0].color; return <><div className="grid grid-cols-4 gap-3 sm:grid-cols-8">{themePresets.map((preset) => <button key={preset.name} disabled={saving} onClick={() => void onUpdate({ accentHex: preset.color, accentName: preset.name })} aria-label={`Use ${preset.name}`} className={`group relative grid aspect-square place-items-center rounded-2xl border transition hover:-translate-y-0.5 disabled:opacity-55 ${selected === preset.color ? "border-accent bg-[var(--accent-soft)]" : "border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)]"}`}><span className="size-8 rounded-xl shadow-[0_8px_18px_color-mix(in_oklch,var(--foreground)_18%,transparent)]" style={{ background: preset.color }} />{selected === preset.color && <Check className="absolute text-accent-fg" size={16} />}</button>)}</div><p className="mx-auto mt-4 max-w-md text-xs leading-5 text-muted-fg">For a custom hue, use the colour button at the upper-right of the app. It is saved to this account too.</p><div className="mt-8"><p className="mb-3 text-sm font-bold">Interface mode</p><div className="grid grid-cols-3 gap-2">{(["light", "dark", "system"] as ThemeMode[]).map((mode) => <button key={mode} disabled={saving} onClick={() => void onUpdate({ themeMode: mode })} className={`rounded-xl border px-3 py-3 text-sm font-bold capitalize transition ${settings?.themeMode === mode ? "border-accent bg-[var(--accent-soft)] text-accent" : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"}`}>{mode}</button>)}</div></div><div className="mt-6"><SettingRow title="Reduce motion" description="Stops the animated molten backdrop and keeps decorative transitions minimal. Messaging and all controls work exactly the same."><Switch label="Reduce motion" checked={settings?.reduceMotion ?? false} disabled={saving} onChange={(reduceMotion) => void onUpdate({ reduceMotion })} /></SettingRow></div></>; }
+function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSettings | null; saving: boolean; onUpdate: (patch: Partial<UserSettings>) => Promise<void> }) {
+  const selected = settings?.accentHex ?? themePresets[0].color;
+  const [bgMode, setBgMode] = useState<BackgroundMode>("metal");
+
+  useEffect(() => {
+    setBgMode(getStoredBackgroundMode());
+    const onBgChange = (event: Event) => {
+      const customEvent = event as CustomEvent<{ mode?: BackgroundMode }>;
+      if (customEvent.detail?.mode) setBgMode(customEvent.detail.mode);
+    };
+    window.addEventListener("vellum:backgroundchange", onBgChange);
+    return () => window.removeEventListener("vellum:backgroundchange", onBgChange);
+  }, []);
+
+  const selectBgMode = (mode: BackgroundMode) => {
+    const applied = applyBackgroundMode(mode);
+    setBgMode(applied);
+  };
+
+  return (
+    <>
+      <div className="grid grid-cols-4 gap-3 sm:grid-cols-8">
+        {themePresets.map((preset) => (
+          <button
+            key={preset.name}
+            disabled={saving}
+            onClick={() => void onUpdate({ accentHex: preset.color, accentName: preset.name })}
+            aria-label={`Use ${preset.name}`}
+            className={`group relative grid aspect-square place-items-center rounded-2xl border transition hover:-translate-y-0.5 disabled:opacity-55 ${
+              selected === preset.color
+                ? "border-accent bg-[var(--accent-soft)]"
+                : "border-border bg-[color-mix(in_oklch,var(--surface)_58%,transparent)]"
+            }`}
+          >
+            <span
+              className="size-8 rounded-xl shadow-[0_8px_18px_color-mix(in_oklch,var(--foreground)_18%,transparent)]"
+              style={{ background: preset.color }}
+            />
+            {selected === preset.color && <Check className="absolute text-accent-fg" size={16} />}
+          </button>
+        ))}
+      </div>
+      <p className="mx-auto mt-4 max-w-md text-xs leading-5 text-muted-fg">
+        For a custom hue, use the colour button at the upper-right of the app. It is saved to this account too.
+      </p>
+
+      {/* Background Canvas Mode Switcher */}
+      <div className="mt-8">
+        <p className="mb-3 text-sm font-bold">Backdrop Canvas</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => selectBgMode("metal")}
+            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition ${
+              bgMode === "metal"
+                ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
+                : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
+            }`}
+          >
+            <Sparkles size={16} className={bgMode === "metal" ? "text-accent animate-pulse" : ""} />
+            <span>Molten Metal</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => selectBgMode("scroll")}
+            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition ${
+              bgMode === "scroll"
+                ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
+                : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
+            }`}
+          >
+            <Film size={16} className={bgMode === "scroll" ? "text-accent animate-pulse" : ""} />
+            <span>Cinematic Scroll</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-8">
+        <p className="mb-3 text-sm font-bold">Interface mode</p>
+        <div className="grid grid-cols-3 gap-2">
+          {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
+            <button
+              key={mode}
+              disabled={saving}
+              onClick={() => void onUpdate({ themeMode: mode })}
+              className={`rounded-xl border px-3 py-3 text-sm font-bold capitalize transition ${
+                settings?.themeMode === mode
+                  ? "border-accent bg-[var(--accent-soft)] text-accent"
+                  : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
+              }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="mt-6">
+        <SettingRow
+          title="Reduce motion"
+          description="Stops the animated backdrop and keeps decorative transitions minimal. Messaging and all controls work exactly the same."
+        >
+          <Switch
+            label="Reduce motion"
+            checked={settings?.reduceMotion ?? false}
+            disabled={saving}
+            onChange={(reduceMotion) => void onUpdate({ reduceMotion })}
+          />
+        </SettingRow>
+      </div>
+    </>
+  );
+}
 
 function PrivacySection({ settings, saving, onUpdate }: { settings: UserSettings | null; saving: boolean; onUpdate: (patch: Partial<UserSettings>) => Promise<void> }) { return <div className="space-y-3"><SettingRow title="Read receipts" description="Let people know when you have seen messages. Your own unread state remains accurate when this is off."><Switch label="Read receipts" checked={settings?.readReceiptsEnabled ?? true} disabled={saving} onChange={(readReceiptsEnabled) => void onUpdate({ readReceiptsEnabled })} /></SettingRow><SettingRow title="Last seen & online" description="Allow other people to see whether you are online and when you were last active."><Switch label="Last seen visibility" checked={settings?.lastSeenVisible ?? true} disabled={saving} onChange={(lastSeenVisible) => void onUpdate({ lastSeenVisible })} /></SettingRow><SettingRow title="Typing indicators" description="Show a quiet signal when you are composing a message in a conversation."><Switch label="Typing indicators" checked={settings?.typingIndicatorsEnabled ?? true} disabled={saving} onChange={(typingIndicatorsEnabled) => void onUpdate({ typingIndicatorsEnabled })} /></SettingRow></div>; }
 

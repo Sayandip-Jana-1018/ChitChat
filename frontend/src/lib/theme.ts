@@ -77,8 +77,29 @@ export function applyThemeMode(mode: ThemeMode) {
   return applied;
 }
 
+export type BackgroundMode = "metal" | "scroll";
+
+export function getStoredBackgroundMode(): BackgroundMode {
+  if (typeof window === "undefined") return "metal";
+  const stored = localStorage.getItem("background_mode");
+  return stored === "scroll" ? "scroll" : "metal";
+}
+
+export function applyBackgroundMode(mode: BackgroundMode): BackgroundMode {
+  const applied: BackgroundMode = mode === "scroll" ? "scroll" : "metal";
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.backgroundMode = applied;
+  }
+  if (typeof window !== "undefined") {
+    localStorage.setItem("background_mode", applied);
+    window.dispatchEvent(new CustomEvent("vellum:backgroundchange", { detail: { mode: applied } }));
+  }
+  return applied;
+}
+
 export function applyReducedMotion(reduceMotion: boolean) {
   document.documentElement.dataset.reduceMotion = String(reduceMotion);
   localStorage.setItem("reduce_motion", String(reduceMotion));
   window.dispatchEvent(new CustomEvent("vellum:motionchange", { detail: { reduceMotion } }));
 }
+

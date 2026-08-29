@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, LockKeyhole, Sparkles } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, setAccessToken, type ApiError } from "@/lib/api";
 
@@ -14,6 +14,9 @@ const copy = {
   onboarding: ["Make it yours", "Choose how people will see you on ChitChat."],
 } as const;
 
+/** Where the demo OTP is stashed between the request and verify screens. */
+const DEV_CODE_KEY = "vellum.devcode";
+
 export function AuthScreen({ mode }: { mode: Mode }) {
   const router = useRouter();
   const [identifier, setIdentifier] = useState("");
@@ -24,14 +27,31 @@ export function AuthScreen({ mode }: { mode: Mode }) {
   const [error, setError] = useState<string | null>(null);
   const [title, subtitle] = copy[mode];
 
+  // Restore the demo code after navigating to /auth/verify. Absent in production,
+  // where the server does not return one, so no banner is shown at all.
+  useEffect(() => {
+    if (mode === "verify") setDevCode(sessionStorage.getItem(DEV_CODE_KEY));
+  }, [mode]);
+
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(null);
     try {
       if (mode === "login" || mode === "register") {
-        const result = await api<{ devCode: string | null }>("/auth/request-otp", { method: "POST", body: JSON.stringify({ username: identifier }) });
+        // Tell the server which screen this is. Sign in and sign up are different
+        // promises: signing in with an unknown username must fail with "no account
+        // found" rather than quietly registering a blank account and dropping the
+        // user into onboarding -- which is indistinguishable from losing a profile.
+        const result = await api<{ devCode: string | null }>("/auth/request-otp", {
+          method: "POST",
+          body: JSON.stringify({ username: identifier, intent: mode }),
+        });
         sessionStorage.setItem("vellum.identifier", identifier);
+        // Carried in sessionStorage rather than a query string: a code in the URL
+        // lands in history, referrer headers and any screenshot of the address bar.
+        if (result.devCode) sessionStorage.setItem(DEV_CODE_KEY, result.devCode);
+        else sessionStorage.removeItem(DEV_CODE_KEY);
         setDevCode(result.devCode);
-        router.push(`/auth/verify${result.devCode ? `?code=${result.devCode}` : ""}`);
+        router.push("/auth/verify");
       } else if (mode === "verify") {
         const username = sessionStorage.getItem("vellum.identifier");
         if (!username) { router.replace("/auth/login"); return; }
@@ -58,7 +78,11 @@ export function AuthScreen({ mode }: { mode: Mode }) {
         <h1 className="font-display text-3xl font-bold sm:text-4xl">{title}</h1>
         <p className="mt-2 text-muted-fg">{subtitle}</p>
       </div>
-      {mode === "verify" && <div className="mb-6 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-[var(--accent-soft)] px-4 py-3 text-center text-sm"><Sparkles size={16} className="shrink-0 text-accent" /> <span>Development code: <strong>{devCode ?? "123456"}</strong></span></div>}
+      {/* Only shown when the server actually returned a code, i.e. the demo build
+          where DEV_FIXED_OTP is configured. In production `devCode` is null and no
+          banner is rendered -- previously this hard-coded "123456" as a fallback,
+          which advertised a bypass that does not exist there. */}
+      {mode === "verify" && devCode && <div className="mb-6 flex w-full items-center justify-center gap-2 rounded-2xl border border-border bg-[var(--accent-soft)] px-4 py-3 text-center text-sm"><Sparkles size={16} className="shrink-0 text-accent" /> <span>Demo code: <strong>{devCode}</strong></span></div>}
       <form onSubmit={submit} className="space-y-5">
         {mode === "onboarding" ? <label className="block text-sm font-medium">Display name<input autoFocus required value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="e.g. Avery Stone" className="vellum-field mt-2 h-12 w-full rounded-xl px-4 text-center" /></label> : mode === "verify" ? <label className="block text-sm font-medium">One-time code<input autoFocus required inputMode="numeric" maxLength={6} value={code} onChange={(event) => setCode(event.target.value)} placeholder="123456" className="vellum-field mt-2 h-14 w-full rounded-xl px-4 text-center text-2xl tracking-[0.35em]" /></label> : <label className="block text-sm font-medium">Username<input autoFocus required value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="your_username" className="vellum-field mt-2 h-12 w-full rounded-xl px-4 text-center" /></label>}
         {error && <p role="alert" className="rounded-xl bg-[color-mix(in_oklch,var(--danger)_13%,transparent)] px-4 py-3 text-sm text-[var(--danger)]">{error}</p>}

@@ -1,9 +1,21 @@
 "use client";
 
-import { Check, Moon, Palette, Sun, X } from "lucide-react";
+import { Check, Film, Moon, Palette, Sparkles, Sun, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type UserSettings } from "@/lib/api";
-import { applyAccent, applyReducedMotion, applyThemeMode, hexFromHsl, hslFromHex, resolvedTheme, themePresets, type ThemeMode } from "@/lib/theme";
+import {
+  applyAccent,
+  applyBackgroundMode,
+  applyReducedMotion,
+  applyThemeMode,
+  getStoredBackgroundMode,
+  hexFromHsl,
+  hslFromHex,
+  resolvedTheme,
+  themePresets,
+  type BackgroundMode,
+  type ThemeMode,
+} from "@/lib/theme";
 
 type Hsl = { hue: number; saturation: number; lightness: number };
 
@@ -12,6 +24,7 @@ export function ThemeToggle() {
   // first icon avoids React comparing a server-side default against localStorage.
   const [themeMode, setThemeMode] = useState<ThemeMode>("system");
   const [resolvedMode, setResolvedMode] = useState<"light" | "dark">("light");
+  const [bgMode, setBgMode] = useState<BackgroundMode>("metal");
   const [accent, setAccent] = useState(themePresets[0].color);
   const [custom, setCustom] = useState<Hsl>(() => hslFromHex(themePresets[0].color));
   const [open, setOpen] = useState(false);
@@ -26,6 +39,7 @@ export function ThemeToggle() {
       setResolvedMode(resolvedTheme(nextMode));
       setAccent(storedAccent);
       setCustom(hslFromHex(storedAccent));
+      setBgMode(getStoredBackgroundMode());
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -45,7 +59,6 @@ export function ThemeToggle() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-
   useEffect(() => {
     function closeOnOutside(event: MouseEvent) { if (!popoverRef.current?.contains(event.target as Node)) setOpen(false); }
     document.addEventListener("pointerdown", closeOnOutside);
@@ -58,16 +71,23 @@ export function ThemeToggle() {
     setCustom(hslFromHex(valid));
     if (persist) void api<UserSettings>("/users/me/settings", { method: "PATCH", body: JSON.stringify({ accentHex: valid, accentName: "Custom" }) }).catch(() => undefined);
   }
+
   function setChannel(channel: keyof Hsl, value: number) {
     const next = { ...custom, [channel]: value };
     setCustom(next);
     setColor(hexFromHsl(next.hue, next.saturation, next.lightness));
   }
+
   function toggleTheme() {
     const next: ThemeMode = resolvedMode === "dark" ? "light" : "dark";
     setThemeMode(next);
     setResolvedMode(applyThemeMode(next));
     void api<UserSettings>("/users/me/settings", { method: "PATCH", body: JSON.stringify({ themeMode: next }) }).catch(() => undefined);
+  }
+
+  function handleBackgroundModeChange(mode: BackgroundMode) {
+    const applied = applyBackgroundMode(mode);
+    setBgMode(applied);
   }
 
   useEffect(() => {
@@ -80,8 +100,20 @@ export function ThemeToggle() {
       setResolvedMode(applyThemeMode(settings.themeMode));
       applyReducedMotion(settings.reduceMotion);
     }
+
+    function syncBackground(event: Event) {
+      const customEvent = event as CustomEvent<{ mode?: BackgroundMode }>;
+      if (customEvent.detail?.mode) {
+        setBgMode(customEvent.detail.mode);
+      }
+    }
+
     window.addEventListener("vellum:realtime", syncSettings);
-    return () => window.removeEventListener("vellum:realtime", syncSettings);
+    window.addEventListener("vellum:backgroundchange", syncBackground);
+    return () => {
+      window.removeEventListener("vellum:realtime", syncSettings);
+      window.removeEventListener("vellum:backgroundchange", syncBackground);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -92,7 +124,7 @@ export function ThemeToggle() {
       <div className="theme-popover absolute right-0 top-[calc(100%+12px)] z-[200] w-[min(calc(100vw-2rem),22rem)] overflow-hidden p-5 text-center shadow-[0_32px_80px_var(--glass-shadow)] animate-in fade-in zoom-in-95 font-sans">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--accent)_10%,transparent),transparent_48%)]" />
         <div className="relative">
-          <div className="mb-5">
+          <div className="mb-4">
             <button
               type="button"
               onClick={() => setOpen(false)}
@@ -104,11 +136,44 @@ export function ThemeToggle() {
             <span className="mx-auto grid size-10 place-items-center rounded-2xl border border-border bg-[var(--surface-strong)] text-accent shadow-[0_10px_24px_color-mix(in_oklch,var(--accent)_18%,transparent)]">
               <Palette size={18} />
             </span>
-            <p className="mt-3 text-base font-black tracking-tight">Colour atmosphere</p>
+            <p className="mt-3 text-base font-black tracking-tight">Theme & Atmosphere</p>
             <p className="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-muted-fg">
-              One hue shapes every surface, glow, and molten highlight.
+              Customize your canvas backdrop and luminous accent palette.
             </p>
           </div>
+
+          {/* Dual Toggling Center-Aligned Background Options: Metal vs Scroll */}
+          <div className="mb-5 flex flex-col items-center">
+            <div className="relative inline-flex w-full max-w-[16rem] items-center justify-center rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-xl">
+              <button
+                type="button"
+                onClick={() => handleBackgroundModeChange("metal")}
+                aria-pressed={bgMode === "metal"}
+                className={`flex-1 relative flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-black tracking-wide transition-all duration-300 active:scale-95 ${
+                  bgMode === "metal"
+                    ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
+                    : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
+                }`}
+              >
+                <Sparkles size={14} className={bgMode === "metal" ? "animate-pulse" : ""} />
+                <span>Metal</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleBackgroundModeChange("scroll")}
+                aria-pressed={bgMode === "scroll"}
+                className={`flex-1 relative flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-black tracking-wide transition-all duration-300 active:scale-95 ${
+                  bgMode === "scroll"
+                    ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
+                    : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
+                }`}
+              >
+                <Film size={14} className={bgMode === "scroll" ? "animate-pulse" : ""} />
+                <span>Scroll</span>
+              </button>
+            </div>
+          </div>
+
           <div className="grid grid-cols-4 gap-2.5">
             {themePresets.map((preset) => (
               <button

@@ -1,0 +1,10 @@
+{
+  "frameCount": 361,
+  "startFrame": 1,
+  "padLength": 4,
+  "prefix": "/background/frame_",
+  "extension": ".webp",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24
+}

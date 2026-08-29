@@ -8,7 +8,14 @@ from datetime import timedelta
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.errors import BadRequest, Conflict, ErrorCode, TooManyRequests, Unauthorized
+from app.core.errors import (
+    BadRequest,
+    Conflict,
+    ErrorCode,
+    NotFound,
+    TooManyRequests,
+    Unauthorized,
+)
 from app.core.security import (
     create_access_token,
     generate_otp_code,
@@ -67,11 +74,32 @@ class AuthService:
         identifier = payload.identifier
         existing = await self.users.get_by_identifier(identifier)
 
-        # Deliberate design choice: the same response shape is returned whether
-        # or not the account exists. `is_new_user` is included because this is a
-        # closed, seeded demo system where the client needs to know which screen
-        # to show next; a public production system would omit it to avoid
-        # account enumeration. This trade-off is documented in the README.
+        # Sign in and sign up are different promises, so they fail differently.
+        #
+        # Previously both screens sent the same request and `verify_otp` created an
+        # account whenever the identifier was unknown. A mistyped username on the
+        # login screen therefore did not fail -- it silently registered a new blank
+        # account and dropped the user into onboarding, which reads exactly like
+        # "the app lost my profile".
+        if payload.intent == "login" and existing is None:
+            raise NotFound(
+                "No account found with that username. Create one to get started.",
+                code=ErrorCode.USER_NOT_FOUND,
+            )
+        if payload.intent == "register" and existing is not None:
+            raise Conflict(
+                "That username is already taken. Sign in instead.",
+                code=ErrorCode.IDENTIFIER_TAKEN,
+            )
+
+        # The purpose is recorded on the OTP row and is what authorises account
+        # creation at verify time -- so a LOGIN code can never mint an account.
+        #
+        # Note this deliberately trades a little account-enumeration resistance for
+        # a comprehensible sign-in flow. That is the right trade for a closed demo
+        # system where the alternative is silently creating junk accounts; a public
+        # deployment would return an identical response either way and surface the
+        # distinction only after verification.
         purpose = OtpPurpose.LOGIN if existing else OtpPurpose.REGISTER
 
         recent = await self.auth.count_recent_otps(identifier, within=OTP_RATE_LIMIT_WINDOW)
@@ -97,7 +125,17 @@ class AuthService:
             identifier=identifier,
             purpose=purpose,
             expires_in_seconds=settings.OTP_EXPIRE_MINUTES * 60,
-            dev_code=code,
+            # NEVER unconditional.
+            #
+            # This exists so the demo is usable without an SMS gateway: when
+            # DEV_FIXED_OTP is configured the code is a known constant anyway, so
+            # echoing it back reveals nothing. With DEV_FIXED_OTP empty -- which is
+            # exactly the production configuration -- `generate_otp_code()` returns
+            # a random code, and returning it here would hand the caller the
+            # credential they just asked to have sent to somebody else. That is a
+            # complete authentication bypass, and it passes the production config
+            # gate unnoticed because DEV_FIXED_OTP genuinely is unset.
+            dev_code=code if settings.DEV_FIXED_OTP else None,
             is_new_user=existing is None,
         )
 
@@ -131,6 +169,15 @@ class AuthService:
 
         user = await self.users.get_by_identifier(identifier)
         if user is None:
+            # Only a code issued by the *register* flow may create an account. A
+            # LOGIN-purpose code reaching this branch means the account was deleted
+            # between requesting and verifying; creating a blank replacement would
+            # be indistinguishable, to the user, from having lost their profile.
+            if otp.purpose is not OtpPurpose.REGISTER:
+                raise NotFound(
+                    "No account found with that username. Create one to get started.",
+                    code=ErrorCode.USER_NOT_FOUND,
+                )
             user = await self.users.create(
                 phone=payload.phone,
                 username=payload.username,

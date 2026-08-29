@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field, model_validator
 
 from app.models.enums import OtpPurpose
@@ -10,10 +12,21 @@ from app.schemas.user import UserMe, normalize_phone, normalize_username
 
 
 class OtpRequest(AppModel):
-    """Start registration or login with a phone number *or* a username."""
+    """Start registration or login with a phone number *or* a username.
+
+    `intent` tells the server which screen the user is on, so the two flows can
+    mean different things. Without it, "sign in" and "sign up" were the same
+    request: verifying a code for an unknown identifier silently created a blank
+    account, so a typo on the login screen produced a brand-new user and dropped
+    the person into onboarding instead of telling them the account did not exist.
+
+    Optional for backwards compatibility -- omitting it preserves the old
+    get-or-create behaviour for any client that has not been updated.
+    """
 
     phone: str | None = None
     username: str | None = None
+    intent: Literal["login", "register"] | None = None
 
     @model_validator(mode="after")
     def _exactly_one_identifier(self) -> OtpRequest:

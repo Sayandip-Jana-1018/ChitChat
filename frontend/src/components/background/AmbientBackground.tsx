@@ -2,15 +2,32 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { getStoredBackgroundMode, type BackgroundMode } from "@/lib/theme";
 
 const MoltenMetal = dynamic(() => import("./MoltenMetal"), { ssr: false });
+const ScrollBackground = dynamic(() => import("./ScrollBackground"), { ssr: false });
 
 export type AmbientTier = "showpiece" | "ambient" | "static";
 
 export function AmbientBackground({ tier, className = "" }: { tier: AmbientTier; className?: string }) {
   const [staticOnly, setStaticOnly] = useState(tier === "static");
   const [pulse, setPulse] = useState(false);
+  const [backgroundMode, setBackgroundMode] = useState<BackgroundMode>("metal");
   const [moltenColors, setMoltenColors] = useState({ primary: "#5227FF", glow: "#FF9FFC", light: "#FFF7FF" });
+
+  useEffect(() => {
+    // Read stored background mode after hydration
+    setBackgroundMode(getStoredBackgroundMode());
+
+    const onBackgroundChange = (event: Event) => {
+      const customEvent = event as CustomEvent<{ mode?: BackgroundMode }>;
+      const mode = customEvent.detail?.mode ?? getStoredBackgroundMode();
+      setBackgroundMode(mode);
+    };
+
+    window.addEventListener("vellum:backgroundchange", onBackgroundChange);
+    return () => window.removeEventListener("vellum:backgroundchange", onBackgroundChange);
+  }, []);
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -57,30 +74,54 @@ export function AmbientBackground({ tier, className = "" }: { tier: AmbientTier;
   const quiet = tier === "ambient";
   const glowBase = quiet ? 0.92 : 1.6;
   const brightnessBase = quiet ? 0.96 : 1.3;
+
   return (
     <div className={`vellum-backdrop fixed inset-0 -z-10 overflow-hidden ${className}`} aria-hidden="true">
       {!staticOnly && (
-        <MoltenMetal
-          color1={moltenColors.primary}
-          color2={moltenColors.glow}
-          color3={moltenColors.light}
-          colorMode="molten"
-          speed={quiet ? 0.04 : 0.4}
-          detail={quiet ? 2 : 4}
-          scale={quiet ? 4.8 : 4.1}
-          glow={pulse ? glowBase * 1.24 : glowBase}
-          coreSize={quiet ? 0.06 : 0.1}
-          swirl={quiet ? 0.7 : 1.5}
-          fold={quiet ? -0.12 : -0.25}
-          blackPoint={quiet ? 0.18 : 0.1}
-          brightness={pulse ? brightnessBase * 1.12 : brightnessBase}
-          grain={false}
-          opacity={quiet ? 0.42 : 1}
-          dprCap={quiet ? 1 : 1.5}
-          fpsCap={quiet ? 24 : 40}
-          paused={false}
-        />
+        <>
+          {/* 1. Molten Metal WebGL Shader Layer */}
+          <div
+            className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+              backgroundMode === "metal" ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+            }`}
+          >
+            <MoltenMetal
+              color1={moltenColors.primary}
+              color2={moltenColors.glow}
+              color3={moltenColors.light}
+              colorMode="molten"
+              speed={quiet ? 0.04 : 0.4}
+              detail={quiet ? 2 : 4}
+              scale={quiet ? 4.8 : 4.1}
+              glow={pulse ? glowBase * 1.24 : glowBase}
+              coreSize={quiet ? 0.06 : 0.1}
+              swirl={quiet ? 0.7 : 1.5}
+              fold={quiet ? -0.12 : -0.25}
+              blackPoint={quiet ? 0.18 : 0.1}
+              brightness={pulse ? brightnessBase * 1.12 : brightnessBase}
+              grain={false}
+              opacity={quiet ? 0.42 : 1}
+              dprCap={quiet ? 1 : 1.5}
+              fpsCap={quiet ? 24 : 40}
+              paused={backgroundMode !== "metal"}
+            />
+          </div>
+
+          {/* 2. 4K Cinematic Scroll Scrubber Layer */}
+          <div
+            className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
+              backgroundMode === "scroll" ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+            }`}
+          >
+            <ScrollBackground
+              opacity={quiet ? 0.55 : 1}
+              paused={backgroundMode !== "scroll"}
+            />
+          </div>
+        </>
       )}
     </div>
   );
 }
+
+export default AmbientBackground;
