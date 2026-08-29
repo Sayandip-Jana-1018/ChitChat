@@ -194,7 +194,7 @@ function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSetti
       {/* Background Canvas Mode Switcher */}
       <div className="mt-8">
         <p className="mb-3 text-sm font-bold">Atmosphere Backdrop</p>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
           {[
             { id: "metal", label: "Metal", icon: Sparkles },
             { id: "world", label: "World", icon: Globe },
@@ -205,14 +205,15 @@ function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSetti
               key={id}
               type="button"
               onClick={() => selectBgMode(id as BackgroundMode)}
-              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-3 text-xs font-bold transition ${
+              aria-label={label}
+              title={label}
+              className={`flex items-center justify-center rounded-2xl border py-3.5 px-4 transition-all duration-300 active:scale-95 ${
                 bgMode === id
                   ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
-                  : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
+                  : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground hover:bg-[var(--surface-strong)]"
               }`}
             >
-              <Icon size={15} className={bgMode === id ? "text-accent animate-pulse" : ""} />
-              <span>{label}</span>
+              <Icon size={20} className={bgMode === id ? "text-accent animate-pulse" : ""} />
             </button>
           ))}
         </div>
