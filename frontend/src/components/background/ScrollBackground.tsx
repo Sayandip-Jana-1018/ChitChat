@@ -28,7 +28,7 @@ export function ScrollBackground({
   const targetFrameRef = useRef<number>(1);
   const rafIdRef = useRef<number | null>(null);
   const lastDrawnFrameRef = useRef<number>(-1);
-  const [initialLoaded, setInitialLoaded] = useState(false);
+  const [, setInitialLoaded] = useState(false);
 
   // Paint a specific frame onto the canvas with cover sizing
   const renderFrame = useCallback((frameIndex: number) => {
@@ -87,7 +87,7 @@ export function ScrollBackground({
     lastDrawnFrameRef.current = frameIndex;
   }, []);
 
-  // Update canvas resolution on resize
+  // Update canvas resolution on mount & resize
   useEffect(() => {
     const handleResize = () => {
       const canvas = canvasRef.current;
@@ -96,10 +96,12 @@ export function ScrollBackground({
       const width = window.innerWidth;
       const height = window.innerHeight;
 
-      if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-        canvas.width = Math.round(width * dpr);
-        canvas.height = Math.round(height * dpr);
-        // Force repaint after resize
+      const targetW = Math.round(width * dpr);
+      const targetH = Math.round(height * dpr);
+
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
         renderFrame(Math.round(currentFrameRef.current));
       }
     };
@@ -109,7 +111,7 @@ export function ScrollBackground({
     return () => window.removeEventListener("resize", handleResize);
   }, [renderFrame]);
 
-  // Preload frames progressively
+  // Preload frames progressively (milestones first, then all remaining)
   useEffect(() => {
     let cancelled = false;
 
@@ -124,9 +126,9 @@ export function ScrollBackground({
       renderFrame(1);
     };
 
-    // 2. Load milestone keyframes every 15 frames for quick scrub feedback
+    // 2. Load milestone keyframes every 10 frames for fast scrub responsiveness
     const milestoneSteps: number[] = [];
-    for (let i = 15; i <= TOTAL_FRAMES; i += 15) {
+    for (let i = 10; i <= TOTAL_FRAMES; i += 10) {
       milestoneSteps.push(i);
     }
 
@@ -150,7 +152,7 @@ export function ScrollBackground({
       await loadMilestones();
       if (cancelled) return;
 
-      const batchSize = 6;
+      const batchSize = 8;
       let currentIndex = 1;
 
       const loadNextBatch = () => {
@@ -189,52 +191,114 @@ export function ScrollBackground({
     };
   }, [renderFrame]);
 
-  // Track scroll position across window and scrollable layout containers
+  // Track scroll, mouse wheel, trackpad, and touch events
   useEffect(() => {
     if (paused) return;
 
-    const calculateScrollProgress = (): number => {
-      // 1. Document / Window scroll
+    // Check if the current page has natural scroll height
+    const getScrollProgress = (): number | null => {
       const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      let progress = 0;
-
-      if (docHeight > 10) {
-        progress = window.scrollY / docHeight;
-      } else {
-        // 2. Active scroll container fallback (for chat view, auth modal, welcome page)
-        const scrollContainers = document.querySelectorAll<HTMLElement>(
-          "main.overflow-y-auto, .silent-scroll, [data-scroll-container], [role='region'], .overflow-y-auto"
-        );
-        let maxScrolled = 0;
-        let maxScrollHeight = 0;
-
-        scrollContainers.forEach((el) => {
-          const scrollable = el.scrollHeight - el.clientHeight;
-          if (scrollable > 10 && el.scrollTop > maxScrolled) {
-            maxScrolled = el.scrollTop;
-            maxScrollHeight = scrollable;
-          }
-        });
-
-        if (maxScrollHeight > 0) {
-          progress = maxScrolled / maxScrollHeight;
-        }
+      if (docHeight > 20) {
+        return window.scrollY / docHeight;
       }
 
-      return Math.max(0, Math.min(1, progress));
+      // Check active scrollable containers (e.g., chat message feed, conversations list)
+      const scrollContainers = document.querySelectorAll<HTMLElement>(
+        "main.overflow-y-auto, .silent-scroll, [data-scroll-container], [role='region'], .overflow-y-auto"
+      );
+      let maxScrolled = 0;
+      let maxScrollHeight = 0;
+
+      scrollContainers.forEach((el) => {
+        const scrollable = el.scrollHeight - el.clientHeight;
+        if (scrollable > 20 && el.scrollTop > maxScrolled) {
+          maxScrolled = el.scrollTop;
+          maxScrollHeight = scrollable;
+        }
+      });
+
+      if (maxScrollHeight > 20) {
+        return maxScrolled / maxScrollHeight;
+      }
+
+      return null;
     };
 
     const handleScroll = () => {
-      const progress = calculateScrollProgress();
-      const target = 1 + progress * (TOTAL_FRAMES - 1);
-      targetFrameRef.current = target;
+      const progress = getScrollProgress();
+      if (progress !== null) {
+        const clamped = Math.max(0, Math.min(1, progress));
+        targetFrameRef.current = 1 + clamped * (TOTAL_FRAMES - 1);
+      }
     };
 
-    // Animation render loop with smooth lerp
+    // Wheel listener: works on single-screen views (like Welcome page) as well as scrollable pages
+    const handleWheel = (e: WheelEvent) => {
+      let delta = e.deltaY;
+      if (e.deltaMode === 1) delta *= 24;
+      else if (e.deltaMode === 2) delta *= window.innerHeight;
+
+      // ~3 frames per standard scroll notch
+      const frameDelta = (delta / 100) * 3.4;
+
+      const progress = getScrollProgress();
+      if (progress === null) {
+        // Unbounded continuous rotation / scrubbing on non-scrollable views
+        targetFrameRef.current = ((targetFrameRef.current - 1 + frameDelta) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+      } else {
+        // Natural scroll is handled by scroll listener, but add fine scrub responsiveness
+        targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
+      }
+    };
+
+    // Touch swipe listener for mobile / touchscreens
+    let touchStartY = 0;
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length > 0) {
+        touchStartY = e.touches[0].clientY;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (e.touches.length > 0) {
+        const currentY = e.touches[0].clientY;
+        const deltaY = touchStartY - currentY;
+        touchStartY = currentY;
+
+        const frameDelta = deltaY * 0.45;
+        const progress = getScrollProgress();
+        if (progress === null) {
+          targetFrameRef.current = ((targetFrameRef.current - 1 + frameDelta) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+        }
+      }
+    };
+
+    // Keydown navigation (ArrowUp / ArrowDown / PageUp / PageDown / Space)
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (["ArrowDown", "PageDown", " "].includes(e.key)) {
+        targetFrameRef.current = ((targetFrameRef.current - 1 + 6) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+      } else if (["ArrowUp", "PageUp"].includes(e.key)) {
+        targetFrameRef.current = ((targetFrameRef.current - 1 - 6) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+      }
+    };
+
+    // Smooth animation render loop with sub-frame interpolation and circular shortest-path wrapping
     const tick = () => {
-      const diff = targetFrameRef.current - currentFrameRef.current;
-      if (Math.abs(diff) > 0.005) {
-        currentFrameRef.current += diff * 0.16;
+      let diff = targetFrameRef.current - currentFrameRef.current;
+
+      // Handle circular shortest distance wrapping for 360 loop
+      if (diff > TOTAL_FRAMES / 2) {
+        diff -= TOTAL_FRAMES;
+      } else if (diff < -TOTAL_FRAMES / 2) {
+        diff += TOTAL_FRAMES;
+      }
+
+      if (Math.abs(diff) > 0.002) {
+        currentFrameRef.current += diff * 0.18;
+
+        // Keep within 1..TOTAL_FRAMES
+        currentFrameRef.current = ((currentFrameRef.current - 1) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+
         const frameToDraw = Math.max(1, Math.min(TOTAL_FRAMES, Math.round(currentFrameRef.current)));
         if (frameToDraw !== lastDrawnFrameRef.current) {
           renderFrame(frameToDraw);
@@ -249,11 +313,19 @@ export function ScrollBackground({
 
     window.addEventListener("scroll", handleScroll, { passive: true });
     document.addEventListener("scroll", handleScroll, { passive: true, capture: true });
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    window.addEventListener("keydown", handleKeyDown);
 
     return () => {
       if (rafIdRef.current) cancelAnimationFrame(rafIdRef.current);
       window.removeEventListener("scroll", handleScroll);
       document.removeEventListener("scroll", handleScroll, { capture: true });
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [paused, renderFrame]);
 
