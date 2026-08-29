@@ -78,6 +78,9 @@ export function ThemeToggle() {
     setColor(hexFromHsl(next.hue, next.saturation, next.lightness));
   }
 
+  const themeModeRef = useRef<ThemeMode>(themeMode);
+  themeModeRef.current = themeMode;
+
   function toggleTheme() {
     if (bgMode === "scroll") return;
     const next: ThemeMode = resolvedMode === "dark" ? "light" : "dark";
@@ -92,7 +95,7 @@ export function ThemeToggle() {
     if (applied === "scroll") {
       setResolvedMode("dark");
     } else {
-      setResolvedMode(resolvedTheme(themeMode));
+      setResolvedMode(resolvedTheme(themeModeRef.current));
     }
   }
 
@@ -114,7 +117,7 @@ export function ThemeToggle() {
         if (customEvent.detail.mode === "scroll") {
           setResolvedMode("dark");
         } else {
-          setResolvedMode(resolvedTheme(themeMode));
+          setResolvedMode(resolvedTheme(themeModeRef.current));
         }
       }
     }
@@ -126,7 +129,7 @@ export function ThemeToggle() {
       window.removeEventListener("vellum:backgroundchange", syncBackground);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [themeMode]);
+  }, []);
 
   return <div ref={popoverRef} className="relative z-[120] flex items-center gap-1 sm:gap-1 pointer-events-auto">
     <button type="button" onClick={() => setOpen((value) => !value)} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Choose theme colour" aria-expanded={open}><Palette size={17} /></button>
