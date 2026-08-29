@@ -194,28 +194,31 @@ function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSetti
       {/* Background Canvas Mode Switcher */}
       <div className="mt-8">
         <p className="mb-3 text-sm font-bold">Atmosphere Backdrop</p>
-        <div className="grid grid-cols-2 gap-2 max-w-xs mx-auto">
+        <div className="grid grid-cols-2 gap-2 max-w-[16rem] mx-auto rounded-[22px] border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-2 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-2xl">
           {[
             { id: "metal", label: "Metal", icon: Sparkles },
             { id: "world", label: "World", icon: Globe },
             { id: "chocolate", label: "Chocolate", icon: Cookie },
             { id: "headphone", label: "Headphone", icon: Headphones },
-          ].map(({ id, label, icon: Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => selectBgMode(id as BackgroundMode)}
-              aria-label={label}
-              title={label}
-              className={`flex items-center justify-center rounded-2xl border py-3.5 px-4 transition-all duration-300 active:scale-95 ${
-                bgMode === id
-                  ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
-                  : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground hover:bg-[var(--surface-strong)]"
-              }`}
-            >
-              <Icon size={20} className={bgMode === id ? "text-accent animate-pulse" : ""} />
-            </button>
-          ))}
+          ].map(({ id, label, icon: Icon }) => {
+            const isActive = bgMode === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => selectBgMode(id as BackgroundMode)}
+                aria-label={label}
+                title={label}
+                className={`relative flex h-11 w-full items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
+                  isActive
+                    ? "bg-accent text-accent-fg shadow-[0_6px_20px_color-mix(in_oklch,var(--accent)_45%,transparent)] border border-[color-mix(in_oklch,var(--foreground)_18%,transparent)]"
+                    : "bg-[color-mix(in_oklch,var(--surface-strong)_45%,transparent)] border border-[color-mix(in_oklch,var(--border)_50%,transparent)] text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_85%,transparent)] hover:border-border"
+                }`}
+              >
+                <Icon size={19} className={isActive ? "animate-pulse" : "transition-transform group-hover:scale-110"} />
+              </button>
+            );
+          })}
         </div>
       </div>
 

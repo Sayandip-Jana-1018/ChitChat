@@ -178,26 +178,29 @@ export function ThemeToggle() {
             </p>
           </div>
 
-          {/* 4 Center-Aligned Background Options: 2 by 2 grid, icon-only (names not visible) */}
+          {/* 4 Center-Aligned Background Options: 2 by 2 uniform rounded pills */}
           <div className="mb-5 flex flex-col items-center">
-            <div className="grid grid-cols-2 gap-2 w-full max-w-[14rem] rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1.5 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-xl">
-              {BACKGROUND_OPTIONS.map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleBackgroundModeChange(id)}
-                  aria-label={label}
-                  title={label}
-                  aria-pressed={bgMode === id}
-                  className={`relative flex items-center justify-center rounded-xl py-2.5 px-3 transition-all duration-300 active:scale-95 ${
-                    bgMode === id
-                      ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
-                      : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
-                  }`}
-                >
-                  <Icon size={20} className={bgMode === id ? "animate-pulse" : ""} />
-                </button>
-              ))}
+            <div className="grid grid-cols-2 gap-2 w-full max-w-[15rem] rounded-[22px] border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-2 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-2xl">
+              {BACKGROUND_OPTIONS.map(({ id, label, icon: Icon }) => {
+                const isActive = bgMode === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleBackgroundModeChange(id)}
+                    aria-label={label}
+                    title={label}
+                    aria-pressed={isActive}
+                    className={`relative flex h-11 w-full items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
+                      isActive
+                        ? "bg-accent text-accent-fg shadow-[0_6px_20px_color-mix(in_oklch,var(--accent)_45%,transparent)] border border-[color-mix(in_oklch,var(--foreground)_18%,transparent)]"
+                        : "bg-[color-mix(in_oklch,var(--surface-strong)_45%,transparent)] border border-[color-mix(in_oklch,var(--border)_50%,transparent)] text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_85%,transparent)] hover:border-border"
+                    }`}
+                  >
+                    <Icon size={19} className={isActive ? "animate-pulse" : "transition-transform group-hover:scale-110"} />
+                  </button>
+                );
+              })}
             </div>
           </div>
 
