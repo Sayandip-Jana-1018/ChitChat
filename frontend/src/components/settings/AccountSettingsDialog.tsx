@@ -1,7 +1,7 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
-import { BellRing, Camera, Check, ChevronRight, Film, LoaderCircle, LogOut, Palette, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
+import { BellRing, Camera, Check, ChevronRight, Cookie, Globe, Headphones, LoaderCircle, LogOut, Palette, ShieldCheck, Sparkles, UserRound, X } from "lucide-react";
 import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
@@ -12,6 +12,7 @@ import {
   applyReducedMotion,
   applyThemeMode,
   getStoredBackgroundMode,
+  isVideoBackground,
   themePresets,
   type BackgroundMode,
 } from "@/lib/theme";
@@ -192,53 +193,49 @@ function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSetti
 
       {/* Background Canvas Mode Switcher */}
       <div className="mt-8">
-        <p className="mb-3 text-sm font-bold">Backdrop Canvas</p>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => selectBgMode("metal")}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition ${
-              bgMode === "metal"
-                ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
-                : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
-            }`}
-          >
-            <Sparkles size={16} className={bgMode === "metal" ? "text-accent animate-pulse" : ""} />
-            <span>Molten Metal</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => selectBgMode("scroll")}
-            className={`flex items-center justify-center gap-2 rounded-xl border px-3 py-3 text-sm font-bold transition ${
-              bgMode === "scroll"
-                ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
-                : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
-            }`}
-          >
-            <Film size={16} className={bgMode === "scroll" ? "text-accent animate-pulse" : ""} />
-            <span>Cinematic Scroll</span>
-          </button>
+        <p className="mb-3 text-sm font-bold">Atmosphere Backdrop</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          {[
+            { id: "metal", label: "Metal", icon: Sparkles },
+            { id: "world", label: "World", icon: Globe },
+            { id: "chocolate", label: "Chocolate", icon: Cookie },
+            { id: "headphone", label: "Headphone", icon: Headphones },
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => selectBgMode(id as BackgroundMode)}
+              className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-3 text-xs font-bold transition ${
+                bgMode === id
+                  ? "border-accent bg-[var(--accent-soft)] text-accent shadow-sm"
+                  : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
+              }`}
+            >
+              <Icon size={15} className={bgMode === id ? "text-accent animate-pulse" : ""} />
+              <span>{label}</span>
+            </button>
+          ))}
         </div>
       </div>
 
       <div className="mt-8">
         <div className="flex items-center justify-between mb-3">
           <p className="text-sm font-bold">Interface mode</p>
-          {bgMode === "scroll" && (
-            <span className="text-[11px] font-bold text-accent">Locked to Dark for Scroll Wallpaper</span>
+          {isVideoBackground(bgMode) && (
+            <span className="text-[11px] font-bold text-accent">Locked to Dark for Wallpaper</span>
           )}
         </div>
         <div className="grid grid-cols-3 gap-2">
           {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
             <button
               key={mode}
-              disabled={saving || bgMode === "scroll"}
+              disabled={saving || isVideoBackground(bgMode)}
               onClick={() => void onUpdate({ themeMode: mode })}
               className={`rounded-xl border px-3 py-3 text-sm font-bold capitalize transition ${
-                (bgMode === "scroll" ? mode === "dark" : settings?.themeMode === mode)
+                (isVideoBackground(bgMode) ? mode === "dark" : settings?.themeMode === mode)
                   ? "border-accent bg-[var(--accent-soft)] text-accent"
                   : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
-              } ${bgMode === "scroll" && mode !== "dark" ? "opacity-40 cursor-not-allowed" : ""}`}
+              } ${isVideoBackground(bgMode) && mode !== "dark" ? "opacity-40 cursor-not-allowed" : ""}`}
             >
               {mode}
             </button>

@@ -75,6 +75,19 @@ export function AmbientBackground({ tier, className = "" }: { tier: AmbientTier;
   const glowBase = quiet ? 0.92 : 1.6;
   const brightnessBase = quiet ? 0.96 : 1.3;
 
+  const isVideoBg =
+    backgroundMode === "world" ||
+    backgroundMode === "chocolate" ||
+    backgroundMode === "headphone" ||
+    (backgroundMode as string) === "scroll";
+
+  const videoVariant =
+    backgroundMode === "chocolate"
+      ? "chocolate"
+      : backgroundMode === "headphone"
+      ? "headphone"
+      : "world";
+
   return (
     <div className={`vellum-backdrop fixed inset-0 -z-10 overflow-hidden ${className}`} aria-hidden="true">
       {!staticOnly && (
@@ -110,12 +123,13 @@ export function AmbientBackground({ tier, className = "" }: { tier: AmbientTier;
           {/* 2. 4K Cinematic Scroll Scrubber Layer */}
           <div
             className={`absolute inset-0 transition-opacity duration-700 ease-in-out ${
-              backgroundMode === "scroll" ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
+              isVideoBg ? "opacity-100 pointer-events-auto" : "opacity-0 pointer-events-none"
             }`}
           >
             <ScrollBackground
+              variant={videoVariant}
               opacity={quiet ? 0.55 : 1}
-              paused={backgroundMode !== "scroll"}
+              paused={!isVideoBg}
             />
           </div>
         </>

@@ -1,10 +1,25 @@
 {
-  "frameCount": 361,
-  "startFrame": 1,
-  "padLength": 4,
-  "prefix": "/background/frame_",
-  "extension": ".webp",
-  "width": 1920,
-  "height": 1080,
-  "fps": 24
+  "themes": {
+    "world": {
+      "frameCount": 361,
+      "prefix": "/background/world/frame_",
+      "extension": ".webp",
+      "width": 1920,
+      "height": 1080
+    },
+    "chocolate": {
+      "frameCount": 361,
+      "prefix": "/background/chocolate/frame_",
+      "extension": ".webp",
+      "width": 1248,
+      "height": 1664
+    },
+    "headphone": {
+      "frameCount": 145,
+      "prefix": "/background/headphone/frame_",
+      "extension": ".webp",
+      "width": 1440,
+      "height": 1440
+    }
+  }
 }

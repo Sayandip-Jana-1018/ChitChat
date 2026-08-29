@@ -2,28 +2,55 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 
-const TOTAL_FRAMES = 361;
-const PAD_LENGTH = 4;
-const FRAME_PREFIX = "/background/frame_";
-const FRAME_EXT = ".webp";
+export type ScrollBackgroundVariant = "world" | "chocolate" | "headphone";
 
-function getFrameUrl(index: number): string {
-  const padded = String(index).padStart(PAD_LENGTH, "0");
-  return `${FRAME_PREFIX}${padded}${FRAME_EXT}`;
+interface VariantConfig {
+  totalFrames: number;
+  prefix: string;
+  ext: string;
+}
+
+const VARIANT_CONFIGS: Record<ScrollBackgroundVariant, VariantConfig> = {
+  world: {
+    totalFrames: 361,
+    prefix: "/background/world/frame_",
+    ext: ".webp",
+  },
+  chocolate: {
+    totalFrames: 361,
+    prefix: "/background/chocolate/frame_",
+    ext: ".webp",
+  },
+  headphone: {
+    totalFrames: 145,
+    prefix: "/background/headphone/frame_",
+    ext: ".webp",
+  },
+};
+
+function getFrameUrl(variant: ScrollBackgroundVariant, index: number): string {
+  const config = VARIANT_CONFIGS[variant] || VARIANT_CONFIGS.world;
+  const padded = String(index).padStart(4, "0");
+  return `${config.prefix}${padded}${config.ext}`;
 }
 
 export function ScrollBackground({
+  variant = "world",
   className = "",
   opacity = 1,
   paused = false,
 }: {
+  variant?: ScrollBackgroundVariant;
   className?: string;
   opacity?: number;
   paused?: boolean;
 }) {
+  const activeConfig = VARIANT_CONFIGS[variant] || VARIANT_CONFIGS.world;
+  const totalFrames = activeConfig.totalFrames;
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const imagesRef = useRef<(HTMLImageElement | null)[]>(new Array(TOTAL_FRAMES + 1).fill(null));
-  const loadedRef = useRef<boolean[]>(new Array(TOTAL_FRAMES + 1).fill(false));
+  const imagesRef = useRef<(HTMLImageElement | null)[]>([]);
+  const loadedRef = useRef<boolean[]>([]);
   const currentFrameRef = useRef<number>(1);
   const targetFrameRef = useRef<number>(1);
   const rafIdRef = useRef<number | null>(null);
@@ -37,7 +64,7 @@ export function ScrollBackground({
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
-    const clampedIndex = Math.max(1, Math.min(TOTAL_FRAMES, frameIndex));
+    const clampedIndex = Math.max(1, Math.min(totalFrames, frameIndex));
 
     // Find the closest available loaded frame if the requested one is still loading
     let imgToDraw: HTMLImageElement | null = null;
@@ -45,14 +72,14 @@ export function ScrollBackground({
       imgToDraw = imagesRef.current[clampedIndex];
     } else {
       // Look outward for the closest loaded frame
-      for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
+      for (let offset = 1; offset < totalFrames; offset++) {
         const left = clampedIndex - offset;
         const right = clampedIndex + offset;
         if (left >= 1 && loadedRef.current[left] && imagesRef.current[left]?.complete) {
           imgToDraw = imagesRef.current[left];
           break;
         }
-        if (right <= TOTAL_FRAMES && loadedRef.current[right] && imagesRef.current[right]?.complete) {
+        if (right <= totalFrames && loadedRef.current[right] && imagesRef.current[right]?.complete) {
           imgToDraw = imagesRef.current[right];
           break;
         }
@@ -87,7 +114,7 @@ export function ScrollBackground({
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(imgToDraw, dx, dy, dw, dh);
     lastDrawnFrameRef.current = clampedIndex;
-  }, []);
+  }, [totalFrames]);
 
   // Update canvas resolution on mount & resize
   useEffect(() => {
@@ -113,13 +140,21 @@ export function ScrollBackground({
     return () => window.removeEventListener("resize", handleResize);
   }, [renderFrame]);
 
-  // Preload frames progressively (milestones first, then all remaining)
+  // Preload frames progressively when variant changes
   useEffect(() => {
     let cancelled = false;
 
+    // Reset caches for the active variant
+    imagesRef.current = new Array(totalFrames + 1).fill(null);
+    loadedRef.current = new Array(totalFrames + 1).fill(false);
+    currentFrameRef.current = 1;
+    targetFrameRef.current = 1;
+    lastDrawnFrameRef.current = -1;
+    setInitialLoaded(false);
+
     // 1. Instantly load the first frame for immediate display
     const firstImg = new Image();
-    firstImg.src = getFrameUrl(1);
+    firstImg.src = getFrameUrl(variant, 1);
     firstImg.onload = () => {
       if (cancelled) return;
       imagesRef.current[1] = firstImg;
@@ -130,7 +165,7 @@ export function ScrollBackground({
 
     // 2. Load milestone keyframes every 10 frames for fast scrub responsiveness
     const milestoneSteps: number[] = [];
-    for (let i = 10; i <= TOTAL_FRAMES; i += 10) {
+    for (let i = 10; i <= totalFrames; i += 10) {
       milestoneSteps.push(i);
     }
 
@@ -139,7 +174,7 @@ export function ScrollBackground({
         if (cancelled) return;
         if (!imagesRef.current[frameIdx]) {
           const img = new Image();
-          img.src = getFrameUrl(frameIdx);
+          img.src = getFrameUrl(variant, frameIdx);
           img.onload = () => {
             if (cancelled) return;
             imagesRef.current[frameIdx] = img;
@@ -158,13 +193,13 @@ export function ScrollBackground({
       let currentIndex = 1;
 
       const loadNextBatch = () => {
-        if (cancelled || currentIndex > TOTAL_FRAMES) return;
+        if (cancelled || currentIndex > totalFrames) return;
 
-        const limit = Math.min(currentIndex + batchSize, TOTAL_FRAMES + 1);
+        const limit = Math.min(currentIndex + batchSize, totalFrames + 1);
         for (let i = currentIndex; i < limit; i++) {
           if (!imagesRef.current[i]) {
             const img = new Image();
-            img.src = getFrameUrl(i);
+            img.src = getFrameUrl(variant, i);
             const idx = i;
             img.onload = () => {
               if (cancelled) return;
@@ -174,7 +209,7 @@ export function ScrollBackground({
           }
         }
         currentIndex = limit;
-        if (currentIndex <= TOTAL_FRAMES && !cancelled) {
+        if (currentIndex <= totalFrames && !cancelled) {
           if ("requestIdleCallback" in window) {
             (window as unknown as { requestIdleCallback: (cb: () => void) => number }).requestIdleCallback(loadNextBatch);
           } else {
@@ -191,9 +226,9 @@ export function ScrollBackground({
     return () => {
       cancelled = true;
     };
-  }, [renderFrame]);
+  }, [variant, totalFrames, renderFrame]);
 
-  // Track scroll, mouse wheel, trackpad, and touch events (Strict bounded range 1..361, NO wrap)
+  // Track scroll, mouse wheel, trackpad, and touch events (Strict bounded range 1..totalFrames, NO wrap)
   useEffect(() => {
     if (paused) return;
 
@@ -230,24 +265,25 @@ export function ScrollBackground({
       const progress = getScrollProgress();
       if (progress !== null) {
         const clamped = Math.max(0, Math.min(1, progress));
-        targetFrameRef.current = 1 + clamped * (TOTAL_FRAMES - 1);
+        targetFrameRef.current = 1 + clamped * (totalFrames - 1);
       }
     };
 
-    // Wheel listener: strictly bounded from frame 1 to frame 361 (no infinite loop)
+    // Wheel listener: strictly bounded from frame 1 to totalFrames (no infinite loop)
     const handleWheel = (e: WheelEvent) => {
       let delta = e.deltaY;
       if (e.deltaMode === 1) delta *= 24;
       else if (e.deltaMode === 2) delta *= window.innerHeight;
 
-      // Frame delta per scroll notch
-      const frameDelta = (delta / 100) * 3.4;
+      // Scale frame delta proportionally
+      const speed = totalFrames > 200 ? 3.4 : 1.8;
+      const frameDelta = (delta / 100) * speed;
 
-      // Strictly clamp between frame 1 and frame TOTAL_FRAMES
-      targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
+      // Strictly clamp between frame 1 and totalFrames
+      targetFrameRef.current = Math.max(1, Math.min(totalFrames, targetFrameRef.current + frameDelta));
     };
 
-    // Touch swipe listener for mobile / touchscreens (strictly bounded 1..361)
+    // Touch swipe listener for mobile / touchscreens (strictly bounded 1..totalFrames)
     let touchStartY = 0;
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length > 0) {
@@ -261,31 +297,33 @@ export function ScrollBackground({
         const deltaY = touchStartY - currentY;
         touchStartY = currentY;
 
-        const frameDelta = deltaY * 0.45;
-        targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
+        const speed = totalFrames > 200 ? 0.45 : 0.25;
+        const frameDelta = deltaY * speed;
+        targetFrameRef.current = Math.max(1, Math.min(totalFrames, targetFrameRef.current + frameDelta));
       }
     };
 
     // Keydown navigation (ArrowUp / ArrowDown / PageUp / PageDown / Space) strictly clamped
     const handleKeyDown = (e: KeyboardEvent) => {
+      const step = totalFrames > 200 ? 8 : 4;
       if (["ArrowDown", "PageDown", " "].includes(e.key)) {
-        targetFrameRef.current = Math.min(TOTAL_FRAMES, targetFrameRef.current + 8);
+        targetFrameRef.current = Math.min(totalFrames, targetFrameRef.current + step);
       } else if (["ArrowUp", "PageUp"].includes(e.key)) {
-        targetFrameRef.current = Math.max(1, targetFrameRef.current - 8);
+        targetFrameRef.current = Math.max(1, targetFrameRef.current - step);
       }
     };
 
-    // Linear animation render loop strictly clamped from 1 to TOTAL_FRAMES
+    // Linear animation render loop strictly clamped from 1 to totalFrames
     const tick = () => {
       const diff = targetFrameRef.current - currentFrameRef.current;
 
       if (Math.abs(diff) > 0.002) {
         currentFrameRef.current += diff * 0.18;
 
-        // Strictly bound within 1..TOTAL_FRAMES (no modulo loop)
-        currentFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, currentFrameRef.current));
+        // Strictly bound within 1..totalFrames (no modulo loop)
+        currentFrameRef.current = Math.max(1, Math.min(totalFrames, currentFrameRef.current));
 
-        const frameToDraw = Math.max(1, Math.min(TOTAL_FRAMES, Math.round(currentFrameRef.current)));
+        const frameToDraw = Math.max(1, Math.min(totalFrames, Math.round(currentFrameRef.current)));
         if (frameToDraw !== lastDrawnFrameRef.current) {
           renderFrame(frameToDraw);
         }
@@ -313,7 +351,7 @@ export function ScrollBackground({
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [paused, renderFrame]);
+  }, [paused, totalFrames, renderFrame]);
 
   return (
     <div
@@ -321,7 +359,7 @@ export function ScrollBackground({
       style={{ opacity }}
       aria-hidden="true"
     >
-      {/* 4K Canvas Output */}
+      {/* Dynamic 4K Canvas Output */}
       <canvas
         ref={canvasRef}
         className="w-full h-full object-cover block filter brightness-[1.02] contrast-[1.03]"

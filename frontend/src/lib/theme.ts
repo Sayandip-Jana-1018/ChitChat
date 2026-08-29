@@ -62,8 +62,14 @@ export function applyAccent(hex: string) {
   return valid;
 }
 
+export type BackgroundMode = "metal" | "world" | "chocolate" | "headphone";
+
+export const isVideoBackground = (mode: string | null | undefined): boolean => {
+  return mode === "world" || mode === "chocolate" || mode === "headphone" || mode === "scroll";
+};
+
 export function resolvedTheme(mode: ThemeMode) {
-  if (typeof window !== "undefined" && localStorage.getItem("background_mode") === "scroll") {
+  if (typeof window !== "undefined" && isVideoBackground(localStorage.getItem("background_mode"))) {
     return "dark";
   }
   if (mode !== "system") return mode;
@@ -71,8 +77,8 @@ export function resolvedTheme(mode: ThemeMode) {
 }
 
 export function applyThemeMode(mode: ThemeMode) {
-  const isScrollBg = typeof window !== "undefined" && localStorage.getItem("background_mode") === "scroll";
-  const applied = isScrollBg ? "dark" : resolvedTheme(mode);
+  const isVideoBg = typeof window !== "undefined" && isVideoBackground(localStorage.getItem("background_mode"));
+  const applied = isVideoBg ? "dark" : resolvedTheme(mode);
   document.documentElement.dataset.theme = applied;
   localStorage.setItem("theme_mode", mode);
   // Keep the resolved value for the small pre-hydration script in RootLayout.
@@ -81,24 +87,32 @@ export function applyThemeMode(mode: ThemeMode) {
   return applied;
 }
 
-export type BackgroundMode = "metal" | "scroll";
-
 export function getStoredBackgroundMode(): BackgroundMode {
   if (typeof window === "undefined") return "metal";
   const stored = localStorage.getItem("background_mode");
-  return stored === "scroll" ? "scroll" : "metal";
+  if (stored === "scroll") return "world";
+  if (stored === "world" || stored === "chocolate" || stored === "headphone") {
+    return stored;
+  }
+  return "metal";
 }
 
 export function applyBackgroundMode(mode: BackgroundMode): BackgroundMode {
-  const applied: BackgroundMode = mode === "scroll" ? "scroll" : "metal";
+  const applied: BackgroundMode =
+    mode === "world" || mode === "chocolate" || mode === "headphone" ? mode : "metal";
   if (typeof document !== "undefined") {
     document.documentElement.dataset.backgroundMode = applied;
   }
   if (typeof window !== "undefined") {
+    const wasVideo = isVideoBackground(localStorage.getItem("background_mode"));
+    const isNowVideo = isVideoBackground(applied);
     localStorage.setItem("background_mode", applied);
-    if (applied === "scroll") {
-      const currentMode = (localStorage.getItem("theme_mode") as ThemeMode) || "system";
-      localStorage.setItem("saved_metal_theme_mode", currentMode);
+
+    if (isNowVideo) {
+      if (!wasVideo) {
+        const currentMode = (localStorage.getItem("theme_mode") as ThemeMode) || "system";
+        localStorage.setItem("saved_metal_theme_mode", currentMode);
+      }
       applyThemeMode("dark");
     } else {
       const prevMode = (localStorage.getItem("saved_metal_theme_mode") as ThemeMode) || "system";

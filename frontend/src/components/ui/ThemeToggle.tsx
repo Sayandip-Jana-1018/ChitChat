@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Film, Moon, Palette, Sparkles, Sun, X } from "lucide-react";
+import { Check, Cookie, Globe, Headphones, Moon, Palette, Sparkles, Sun, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, type UserSettings } from "@/lib/api";
 import {
@@ -11,6 +11,7 @@ import {
   getStoredBackgroundMode,
   hexFromHsl,
   hslFromHex,
+  isVideoBackground,
   resolvedTheme,
   themePresets,
   type BackgroundMode,
@@ -18,6 +19,13 @@ import {
 } from "@/lib/theme";
 
 type Hsl = { hue: number; saturation: number; lightness: number };
+
+const BACKGROUND_OPTIONS = [
+  { id: "metal", label: "Metal", icon: Sparkles },
+  { id: "world", label: "World", icon: Globe },
+  { id: "chocolate", label: "Chocolate", icon: Cookie },
+  { id: "headphone", label: "Headphone", icon: Headphones },
+] as const;
 
 export function ThemeToggle() {
   // Browser preferences are deliberately read after hydration. Rendering a stable
@@ -82,7 +90,7 @@ export function ThemeToggle() {
   themeModeRef.current = themeMode;
 
   function toggleTheme() {
-    if (bgMode === "scroll") return;
+    if (isVideoBackground(bgMode)) return;
     const next: ThemeMode = resolvedMode === "dark" ? "light" : "dark";
     setThemeMode(next);
     setResolvedMode(applyThemeMode(next));
@@ -92,7 +100,7 @@ export function ThemeToggle() {
   function handleBackgroundModeChange(mode: BackgroundMode) {
     const applied = applyBackgroundMode(mode);
     setBgMode(applied);
-    if (applied === "scroll") {
+    if (isVideoBackground(applied)) {
       setResolvedMode("dark");
     } else {
       setResolvedMode(resolvedTheme(themeModeRef.current));
@@ -113,8 +121,9 @@ export function ThemeToggle() {
     function syncBackground(event: Event) {
       const customEvent = event as CustomEvent<{ mode?: BackgroundMode }>;
       if (customEvent.detail?.mode) {
-        setBgMode(customEvent.detail.mode);
-        if (customEvent.detail.mode === "scroll") {
+        const nextMode = customEvent.detail.mode;
+        setBgMode(nextMode);
+        if (isVideoBackground(nextMode)) {
           setResolvedMode("dark");
         } else {
           setResolvedMode(resolvedTheme(themeModeRef.current));
@@ -131,22 +140,24 @@ export function ThemeToggle() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const isVideo = isVideoBackground(bgMode);
+
   return <div ref={popoverRef} className="relative z-[120] flex items-center gap-1 sm:gap-1 pointer-events-auto">
     <button type="button" onClick={() => setOpen((value) => !value)} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Choose theme colour" aria-expanded={open}><Palette size={17} /></button>
     <button
       type="button"
       onClick={toggleTheme}
-      disabled={bgMode === "scroll"}
-      title={bgMode === "scroll" ? "Cinematic scroll is locked to Dark mode" : "Toggle theme"}
+      disabled={isVideo}
+      title={isVideo ? "Video wallpaper atmospheres are locked to Dark mode" : "Toggle theme"}
       className={`grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] ${
-        bgMode === "scroll" ? "opacity-50 cursor-not-allowed" : ""
+        isVideo ? "opacity-50 cursor-not-allowed" : ""
       }`}
       aria-label="Toggle theme"
     >
       {resolvedMode === "dark" ? <Sun size={17} /> : <Moon size={17} />}
     </button>
     {open && (
-      <div className="theme-popover absolute right-0 top-[calc(100%+12px)] z-[200] w-[min(calc(100vw-2rem),22rem)] overflow-hidden p-5 text-center shadow-[0_32px_80px_var(--glass-shadow)] animate-in fade-in zoom-in-95 font-sans">
+      <div className="theme-popover absolute right-0 top-[calc(100%+12px)] z-[200] w-[min(calc(100vw-2rem),24rem)] overflow-hidden p-5 text-center shadow-[0_32px_80px_var(--glass-shadow)] animate-in fade-in zoom-in-95 font-sans">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--accent)_10%,transparent),transparent_48%)]" />
         <div className="relative">
           <div className="mb-4">
@@ -161,41 +172,31 @@ export function ThemeToggle() {
             <span className="mx-auto grid size-10 place-items-center rounded-2xl border border-border bg-[var(--surface-strong)] text-accent shadow-[0_10px_24px_color-mix(in_oklch,var(--accent)_18%,transparent)]">
               <Palette size={18} />
             </span>
-            <p className="mt-3 text-base font-black tracking-tight">Theme & Atmosphere</p>
-            <p className="mx-auto mt-1 max-w-[16rem] text-xs leading-5 text-muted-fg">
-              Customize your canvas backdrop and luminous accent palette.
+            <p className="mt-3 text-base font-black tracking-tight">Atmosphere & Palette</p>
+            <p className="mx-auto mt-1 max-w-[17rem] text-xs leading-5 text-muted-fg">
+              Choose your living backdrop and customize luminous accents.
             </p>
           </div>
 
-          {/* Dual Toggling Center-Aligned Background Options: Metal vs Scroll */}
+          {/* 4 Center-Aligned Background Options: Metal, World, Chocolate, Headphone */}
           <div className="mb-5 flex flex-col items-center">
-            <div className="relative inline-flex w-full max-w-[16rem] items-center justify-center rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-xl">
-              <button
-                type="button"
-                onClick={() => handleBackgroundModeChange("metal")}
-                aria-pressed={bgMode === "metal"}
-                className={`flex-1 relative flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-black tracking-wide transition-all duration-300 active:scale-95 ${
-                  bgMode === "metal"
-                    ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
-                    : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
-                }`}
-              >
-                <Sparkles size={14} className={bgMode === "metal" ? "animate-pulse" : ""} />
-                <span>Metal</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleBackgroundModeChange("scroll")}
-                aria-pressed={bgMode === "scroll"}
-                className={`flex-1 relative flex items-center justify-center gap-2 rounded-xl py-2 px-3 text-xs font-black tracking-wide transition-all duration-300 active:scale-95 ${
-                  bgMode === "scroll"
-                    ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
-                    : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
-                }`}
-              >
-                <Film size={14} className={bgMode === "scroll" ? "animate-pulse" : ""} />
-                <span>Scroll</span>
-              </button>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 w-full rounded-2xl border border-border bg-[color-mix(in_oklch,var(--surface)_65%,transparent)] p-1.5 shadow-[inset_0_1px_0_var(--glass-toplight)] backdrop-blur-xl">
+              {BACKGROUND_OPTIONS.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleBackgroundModeChange(id)}
+                  aria-pressed={bgMode === id}
+                  className={`relative flex items-center justify-center gap-1.5 rounded-xl py-2 px-2 text-xs font-black tracking-tight transition-all duration-300 active:scale-95 ${
+                    bgMode === id
+                      ? "bg-accent text-accent-fg shadow-[0_4px_16px_color-mix(in_oklch,var(--accent)_36%,transparent)]"
+                      : "text-muted-fg hover:text-foreground hover:bg-[color-mix(in_oklch,var(--surface-strong)_60%,transparent)]"
+                  }`}
+                >
+                  <Icon size={14} className={bgMode === id ? "animate-pulse shrink-0" : "shrink-0"} />
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
             </div>
           </div>
 

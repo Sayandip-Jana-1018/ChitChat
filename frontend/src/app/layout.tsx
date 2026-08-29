@@ -71,10 +71,11 @@ export default function RootLayout({
                   ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
                   : (savedMode || localStorage.getItem('theme'));
                 const bgMode = localStorage.getItem('background_mode');
-                if (bgMode === 'scroll') theme = 'dark';
+                const isVideo = bgMode === 'world' || bgMode === 'chocolate' || bgMode === 'headphone' || bgMode === 'scroll';
+                if (isVideo) theme = 'dark';
                 document.documentElement.setAttribute('data-theme', theme);
                 document.documentElement.setAttribute('data-reduce-motion', localStorage.getItem('reduce_motion') === 'true' ? 'true' : 'false');
-                document.documentElement.setAttribute('data-background-mode', bgMode === 'scroll' ? 'scroll' : 'metal');
+                document.documentElement.setAttribute('data-background-mode', bgMode || 'metal');
                 
                 setAccent(localStorage.getItem('accent_hex') || '#5227FF');
               } catch (e) {}
