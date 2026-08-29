@@ -79,6 +79,7 @@ export function ThemeToggle() {
   }
 
   function toggleTheme() {
+    if (bgMode === "scroll") return;
     const next: ThemeMode = resolvedMode === "dark" ? "light" : "dark";
     setThemeMode(next);
     setResolvedMode(applyThemeMode(next));
@@ -88,6 +89,11 @@ export function ThemeToggle() {
   function handleBackgroundModeChange(mode: BackgroundMode) {
     const applied = applyBackgroundMode(mode);
     setBgMode(applied);
+    if (applied === "scroll") {
+      setResolvedMode("dark");
+    } else {
+      setResolvedMode(resolvedTheme(themeMode));
+    }
   }
 
   useEffect(() => {
@@ -105,6 +111,11 @@ export function ThemeToggle() {
       const customEvent = event as CustomEvent<{ mode?: BackgroundMode }>;
       if (customEvent.detail?.mode) {
         setBgMode(customEvent.detail.mode);
+        if (customEvent.detail.mode === "scroll") {
+          setResolvedMode("dark");
+        } else {
+          setResolvedMode(resolvedTheme(themeMode));
+        }
       }
     }
 
@@ -115,11 +126,22 @@ export function ThemeToggle() {
       window.removeEventListener("vellum:backgroundchange", syncBackground);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [themeMode]);
 
   return <div ref={popoverRef} className="relative z-[120] flex items-center gap-1 sm:gap-1 pointer-events-auto">
     <button type="button" onClick={() => setOpen((value) => !value)} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Choose theme colour" aria-expanded={open}><Palette size={17} /></button>
-    <button type="button" onClick={toggleTheme} className="grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)]" aria-label="Toggle theme">{resolvedMode === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
+    <button
+      type="button"
+      onClick={toggleTheme}
+      disabled={bgMode === "scroll"}
+      title={bgMode === "scroll" ? "Cinematic scroll is locked to Dark mode" : "Toggle theme"}
+      className={`grid size-8 sm:size-9 touch-manipulation place-items-center rounded-full text-foreground transition active:scale-95 border border-[color-mix(in_oklch,var(--accent)_24%,transparent)] bg-[var(--accent-soft)] shadow-sm hover:bg-[color-mix(in_oklch,var(--accent)_20%,transparent)] ${
+        bgMode === "scroll" ? "opacity-50 cursor-not-allowed" : ""
+      }`}
+      aria-label="Toggle theme"
+    >
+      {resolvedMode === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+    </button>
     {open && (
       <div className="theme-popover absolute right-0 top-[calc(100%+12px)] z-[200] w-[min(calc(100vw-2rem),22rem)] overflow-hidden p-5 text-center shadow-[0_32px_80px_var(--glass-shadow)] animate-in fade-in zoom-in-95 font-sans">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_0%,color-mix(in_oklch,var(--accent)_10%,transparent),transparent_48%)]" />

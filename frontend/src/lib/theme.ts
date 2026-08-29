@@ -63,12 +63,16 @@ export function applyAccent(hex: string) {
 }
 
 export function resolvedTheme(mode: ThemeMode) {
+  if (typeof window !== "undefined" && localStorage.getItem("background_mode") === "scroll") {
+    return "dark";
+  }
   if (mode !== "system") return mode;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
 export function applyThemeMode(mode: ThemeMode) {
-  const applied = resolvedTheme(mode);
+  const isScrollBg = typeof window !== "undefined" && localStorage.getItem("background_mode") === "scroll";
+  const applied = isScrollBg ? "dark" : resolvedTheme(mode);
   document.documentElement.dataset.theme = applied;
   localStorage.setItem("theme_mode", mode);
   // Keep the resolved value for the small pre-hydration script in RootLayout.
@@ -92,6 +96,14 @@ export function applyBackgroundMode(mode: BackgroundMode): BackgroundMode {
   }
   if (typeof window !== "undefined") {
     localStorage.setItem("background_mode", applied);
+    if (applied === "scroll") {
+      const currentMode = (localStorage.getItem("theme_mode") as ThemeMode) || "system";
+      localStorage.setItem("saved_metal_theme_mode", currentMode);
+      applyThemeMode("dark");
+    } else {
+      const prevMode = (localStorage.getItem("saved_metal_theme_mode") as ThemeMode) || "system";
+      applyThemeMode(prevMode);
+    }
     window.dispatchEvent(new CustomEvent("vellum:backgroundchange", { detail: { mode: applied } }));
   }
   return applied;

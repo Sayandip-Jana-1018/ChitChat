@@ -70,10 +70,11 @@ export default function RootLayout({
                 let theme = savedMode === 'system'
                   ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
                   : (savedMode || localStorage.getItem('theme'));
-                if (theme !== 'light' && theme !== 'dark') theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                const bgMode = localStorage.getItem('background_mode');
+                if (bgMode === 'scroll') theme = 'dark';
                 document.documentElement.setAttribute('data-theme', theme);
                 document.documentElement.setAttribute('data-reduce-motion', localStorage.getItem('reduce_motion') === 'true' ? 'true' : 'false');
-                document.documentElement.setAttribute('data-background-mode', localStorage.getItem('background_mode') === 'scroll' ? 'scroll' : 'metal');
+                document.documentElement.setAttribute('data-background-mode', bgMode === 'scroll' ? 'scroll' : 'metal');
                 
                 setAccent(localStorage.getItem('accent_hex') || '#5227FF');
               } catch (e) {}

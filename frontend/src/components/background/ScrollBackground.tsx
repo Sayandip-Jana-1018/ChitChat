@@ -37,15 +37,17 @@ export function ScrollBackground({
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) return;
 
+    const clampedIndex = Math.max(1, Math.min(TOTAL_FRAMES, frameIndex));
+
     // Find the closest available loaded frame if the requested one is still loading
     let imgToDraw: HTMLImageElement | null = null;
-    if (loadedRef.current[frameIndex] && imagesRef.current[frameIndex]?.complete) {
-      imgToDraw = imagesRef.current[frameIndex];
+    if (loadedRef.current[clampedIndex] && imagesRef.current[clampedIndex]?.complete) {
+      imgToDraw = imagesRef.current[clampedIndex];
     } else {
       // Look outward for the closest loaded frame
       for (let offset = 1; offset < TOTAL_FRAMES; offset++) {
-        const left = frameIndex - offset;
-        const right = frameIndex + offset;
+        const left = clampedIndex - offset;
+        const right = clampedIndex + offset;
         if (left >= 1 && loadedRef.current[left] && imagesRef.current[left]?.complete) {
           imgToDraw = imagesRef.current[left];
           break;
@@ -84,7 +86,7 @@ export function ScrollBackground({
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(imgToDraw, dx, dy, dw, dh);
-    lastDrawnFrameRef.current = frameIndex;
+    lastDrawnFrameRef.current = clampedIndex;
   }, []);
 
   // Update canvas resolution on mount & resize
@@ -191,7 +193,7 @@ export function ScrollBackground({
     };
   }, [renderFrame]);
 
-  // Track scroll, mouse wheel, trackpad, and touch events
+  // Track scroll, mouse wheel, trackpad, and touch events (Strict bounded range 1..361, NO wrap)
   useEffect(() => {
     if (paused) return;
 
@@ -232,26 +234,20 @@ export function ScrollBackground({
       }
     };
 
-    // Wheel listener: works on single-screen views (like Welcome page) as well as scrollable pages
+    // Wheel listener: strictly bounded from frame 1 to frame 361 (no infinite loop)
     const handleWheel = (e: WheelEvent) => {
       let delta = e.deltaY;
       if (e.deltaMode === 1) delta *= 24;
       else if (e.deltaMode === 2) delta *= window.innerHeight;
 
-      // ~3 frames per standard scroll notch
+      // Frame delta per scroll notch
       const frameDelta = (delta / 100) * 3.4;
 
-      const progress = getScrollProgress();
-      if (progress === null) {
-        // Unbounded continuous rotation / scrubbing on non-scrollable views
-        targetFrameRef.current = ((targetFrameRef.current - 1 + frameDelta) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
-      } else {
-        // Natural scroll is handled by scroll listener, but add fine scrub responsiveness
-        targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
-      }
+      // Strictly clamp between frame 1 and frame TOTAL_FRAMES
+      targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
     };
 
-    // Touch swipe listener for mobile / touchscreens
+    // Touch swipe listener for mobile / touchscreens (strictly bounded 1..361)
     let touchStartY = 0;
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length > 0) {
@@ -266,38 +262,28 @@ export function ScrollBackground({
         touchStartY = currentY;
 
         const frameDelta = deltaY * 0.45;
-        const progress = getScrollProgress();
-        if (progress === null) {
-          targetFrameRef.current = ((targetFrameRef.current - 1 + frameDelta) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
-        }
+        targetFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, targetFrameRef.current + frameDelta));
       }
     };
 
-    // Keydown navigation (ArrowUp / ArrowDown / PageUp / PageDown / Space)
+    // Keydown navigation (ArrowUp / ArrowDown / PageUp / PageDown / Space) strictly clamped
     const handleKeyDown = (e: KeyboardEvent) => {
       if (["ArrowDown", "PageDown", " "].includes(e.key)) {
-        targetFrameRef.current = ((targetFrameRef.current - 1 + 6) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+        targetFrameRef.current = Math.min(TOTAL_FRAMES, targetFrameRef.current + 8);
       } else if (["ArrowUp", "PageUp"].includes(e.key)) {
-        targetFrameRef.current = ((targetFrameRef.current - 1 - 6) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+        targetFrameRef.current = Math.max(1, targetFrameRef.current - 8);
       }
     };
 
-    // Smooth animation render loop with sub-frame interpolation and circular shortest-path wrapping
+    // Linear animation render loop strictly clamped from 1 to TOTAL_FRAMES
     const tick = () => {
-      let diff = targetFrameRef.current - currentFrameRef.current;
-
-      // Handle circular shortest distance wrapping for 360 loop
-      if (diff > TOTAL_FRAMES / 2) {
-        diff -= TOTAL_FRAMES;
-      } else if (diff < -TOTAL_FRAMES / 2) {
-        diff += TOTAL_FRAMES;
-      }
+      const diff = targetFrameRef.current - currentFrameRef.current;
 
       if (Math.abs(diff) > 0.002) {
         currentFrameRef.current += diff * 0.18;
 
-        // Keep within 1..TOTAL_FRAMES
-        currentFrameRef.current = ((currentFrameRef.current - 1) % TOTAL_FRAMES + TOTAL_FRAMES) % TOTAL_FRAMES + 1;
+        // Strictly bound within 1..TOTAL_FRAMES (no modulo loop)
+        currentFrameRef.current = Math.max(1, Math.min(TOTAL_FRAMES, currentFrameRef.current));
 
         const frameToDraw = Math.max(1, Math.min(TOTAL_FRAMES, Math.round(currentFrameRef.current)));
         if (frameToDraw !== lastDrawnFrameRef.current) {

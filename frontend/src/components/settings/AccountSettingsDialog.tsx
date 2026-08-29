@@ -222,18 +222,23 @@ function AppearanceSection({ settings, saving, onUpdate }: { settings: UserSetti
       </div>
 
       <div className="mt-8">
-        <p className="mb-3 text-sm font-bold">Interface mode</p>
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-sm font-bold">Interface mode</p>
+          {bgMode === "scroll" && (
+            <span className="text-[11px] font-bold text-accent">Locked to Dark for Scroll Wallpaper</span>
+          )}
+        </div>
         <div className="grid grid-cols-3 gap-2">
           {(["light", "dark", "system"] as ThemeMode[]).map((mode) => (
             <button
               key={mode}
-              disabled={saving}
+              disabled={saving || bgMode === "scroll"}
               onClick={() => void onUpdate({ themeMode: mode })}
               className={`rounded-xl border px-3 py-3 text-sm font-bold capitalize transition ${
-                settings?.themeMode === mode
+                (bgMode === "scroll" ? mode === "dark" : settings?.themeMode === mode)
                   ? "border-accent bg-[var(--accent-soft)] text-accent"
                   : "border-border bg-[var(--surface)] text-muted-fg hover:text-foreground"
-              }`}
+              } ${bgMode === "scroll" && mode !== "dark" ? "opacity-40 cursor-not-allowed" : ""}`}
             >
               {mode}
             </button>
